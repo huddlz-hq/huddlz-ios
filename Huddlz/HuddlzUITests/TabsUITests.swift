@@ -9,30 +9,36 @@ final class TabsUITests: XCTestCase {
 
     func testDiscoverKeepsSearchAboveTheFeedAndAllThreeTabsInReach() {
         let app = launch()
-        XCTAssertTrue(app.staticTexts["Find your people."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.scrollViews.staticTexts["Discover"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 5))
         let typeFilter = app.buttons["Event type: All types"]
         XCTAssertTrue(typeFilter.isHittable)
         XCTAssertLessThanOrEqual(typeFilter.frame.maxX, app.frame.maxX)
         XCTAssertTrue(app.tabBars.buttons["Agenda"].exists)
-        let search = app.searchFields["Search huddlz"]
+        let search = app.textFields["Search huddlz"]
         XCTAssertTrue(search.isHittable)
-        XCTAssertLessThanOrEqual(search.frame.maxY, app.staticTexts["Find your people."].frame.minY)
+        XCTAssertGreaterThanOrEqual(search.frame.minY, app.scrollViews.staticTexts["Discover"].firstMatch.frame.maxY)
+        let frame = search.frame
         XCTAssertTrue(app.tabBars.buttons["Groups"].isHittable)
         XCTAssertTrue(app.tabBars.buttons["Discover"].isSelected)
         app.tabBars.buttons["Groups"].tap()
-        XCTAssertTrue(app.staticTexts["Sign in to see your groups"].waitForExistence(timeout: 5))
+        let groups = app.textFields["Search groups"]
+        XCTAssertTrue(groups.waitForExistence(timeout: 5))
+        XCTAssertEqual(groups.frame.minY, frame.minY, accuracy: 1)
+        XCTAssertEqual(groups.frame.minX, frame.minX, accuracy: 1)
+        XCTAssertEqual(groups.frame.height, frame.height, accuracy: 1)
+        XCTAssertTrue(app.buttons["All groups"].isSelected)
 
         app.tabBars.buttons["Agenda"].tap()
         XCTAssertTrue(app.staticTexts["Sign in to see your agenda"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.tabBars.buttons["Agenda"].isSelected)
         XCTAssertTrue(app.tabBars.buttons["Groups"].exists)
         XCTAssertTrue(app.tabBars.buttons["Discover"].exists)
-        XCTAssertFalse(app.searchFields["Search huddlz"].exists)
+        XCTAssertFalse(app.textFields["Search huddlz"].exists)
 
         app.tabBars.buttons["Discover"].tap()
-        XCTAssertTrue(app.staticTexts["Find your people."].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.searchFields["Search huddlz"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.scrollViews.staticTexts["Discover"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Search huddlz"].waitForExistence(timeout: 5))
     }
 
     func testAgendaAndGroupsAskSignedOutVisitorsToSignIn() {
@@ -41,12 +47,13 @@ final class TabsUITests: XCTestCase {
 
         app.tabBars.buttons["Agenda"].tap()
         XCTAssertTrue(app.staticTexts["Sign in to see your agenda"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Find your people."].exists)
+        XCTAssertFalse(app.scrollViews.staticTexts["Discover"].exists)
         app.buttons["Sign in"].tap()
         XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 5))
         app.buttons["Close account"].tap()
 
         app.tabBars.buttons["Groups"].tap()
+        app.buttons["Your groups"].tap()
         XCTAssertTrue(app.staticTexts["Sign in to see your groups"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Sign in to see your agenda"].exists)
         app.buttons["Sign in"].tap()

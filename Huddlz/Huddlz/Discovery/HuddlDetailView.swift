@@ -37,13 +37,13 @@ struct HuddlDetailView: View {
                             notice("This huddl has ended", symbol: "calendar.badge.checkmark", detail: nil)
                         }
                         whenAndWho(huddl)
-                        location(huddl)
+                        if huddl.attributes.eventType != .virtual { location(huddl) }
                         VStack(alignment: .leading, spacing: 8) {
                             Text("About this huddl").font(.title3.bold())
                             if let description = huddl.attributes.description, !description.isEmpty {
                                 Text(description).textSelection(.enabled)
                             } else {
-                                Text("The organizer hasn’t added a description yet.").foregroundStyle(.secondary)
+                                Text("The organizer hasn’t added a description yet.").foregroundStyle(HuddlStyle.metadata)
                             }
                         }
                         if huddl.attributes.eventType != .inPerson {
@@ -85,6 +85,8 @@ struct HuddlDetailView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(HuddlStyle.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         // Applied before the page's own toolbar so the More menu lands last, at the trailing edge.
         .moderation(of: .huddl(id), isShown: huddl != nil)
         .toolbar {
@@ -117,7 +119,8 @@ struct HuddlDetailView: View {
 
     /// The cover fades into whatever is behind it; on wide layouts it becomes a rounded band.
     private func cover(_ huddl: Huddl) -> some View {
-        HuddlArtwork(huddl: huddl, fullBleed: true, symbolSize: 84)
+        CoverArt(name: huddl.title, url: huddl.imageURL)
+            .aspectRatio(16 / 9, contentMode: .fit)
             .mask {
                 VStack(spacing: 0) {
                     Color.black
@@ -134,7 +137,7 @@ struct HuddlDetailView: View {
             Label(title, systemImage: symbol)
                 .font(.headline)
                 .foregroundStyle(HuddlStyle.hybrid)
-            if let detail { Text(detail).foregroundStyle(.secondary) }
+            if let detail { Text(detail).foregroundStyle(HuddlStyle.metadata) }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,7 +157,7 @@ struct HuddlDetailView: View {
                             .frame(width: 40, height: 40)
                             .background(HuddlStyle.accent.opacity(0.12), in: .circle)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Hosted by").font(.footnote).foregroundStyle(.secondary)
+                            Text("Hosted by").font(.footnote).foregroundStyle(HuddlStyle.metadata)
                             Text(hostName).font(.headline)
                         }
                         Spacer()
@@ -173,9 +176,9 @@ struct HuddlDetailView: View {
                 DateStamp(date: huddl.attributes.startsAt, timeZone: huddl.timeZone)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(huddl.dayTitle).font(.headline)
-                    Text(huddl.timeRange).font(.subheadline).foregroundStyle(.secondary)
+                    Text(huddl.timeRange).font(.subheadline).foregroundStyle(HuddlStyle.metadata)
                     if let zoneName = huddl.zoneName {
-                        Text(zoneName).font(.caption).foregroundStyle(.secondary)
+                        Text(zoneName).font(.caption).foregroundStyle(HuddlStyle.metadata)
                     }
                 }
             }
@@ -190,7 +193,7 @@ struct HuddlDetailView: View {
         if let address = huddl.mapAddress {
             HuddlLocationView(address: address).id(address)
         } else {
-            Label(huddl.location, systemImage: huddl.attributes.eventType == .virtual ? "video" : "mappin.and.ellipse")
+            Label(huddl.location, systemImage: "mappin.and.ellipse")
                 .font(.headline)
                 .foregroundStyle(huddl.attributes.eventType.tint)
                 .padding(16)

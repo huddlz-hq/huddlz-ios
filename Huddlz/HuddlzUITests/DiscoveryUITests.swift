@@ -16,7 +16,7 @@ final class DiscoveryUITests: DiscoveryUITestCase {
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 5))
 
         XCTAssertTrue(app.buttons["huddl-hike"].exists)
-        let search = app.searchFields.firstMatch
+        let search = app.textFields["Search huddlz"]
         search.typeAfterFocusing("coffee\n")
         let matchingCard = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@",
                                                             "huddl-coffee", "Coffee search result")).firstMatch
@@ -25,7 +25,7 @@ final class DiscoveryUITests: DiscoveryUITestCase {
         app.buttons["huddl-coffee"].tap()
 
         XCTAssertTrue(app.staticTexts["Coffee with neighbors — updated"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.searchFields.firstMatch.exists)
+        XCTAssertFalse(app.textFields["Search huddlz"].exists)
         XCTAssertTrue(app.staticTexts["Bring a mug and meet your neighbors."].exists)
         XCTAssertTrue(app.staticTexts["Juniper Café"].exists)
         // The zone is named in everyday words, and only when it differs from the phone's (see HuddlDetailBehaviorTests).
@@ -35,8 +35,31 @@ final class DiscoveryUITests: DiscoveryUITestCase {
         let range = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "9:00")).firstMatch
         XCTAssertEqual(range.label.replacingOccurrences(of: "\u{202F}", with: " "), "9:00 AM – Fri, Sep 11 at 12:00 PM EDT")
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.searchFields.firstMatch.value as? String, "coffee")
+        XCTAssertTrue(app.textFields["Search huddlz"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Search huddlz"].value as? String, "coffee")
+    }
+
+    func testLiveSearchCarriesAcrossTabsOnRequestAndClears() {
+        let app = launch(routes: [
+            route(query: ["query": "coffee"], body: page([coffee])),
+            route(body: page([hike])),
+            route(path: "/api/json/groups/search", body: page([]))
+        ])
+        XCTAssertTrue(app.buttons["huddl-hike"].waitForExistence(timeout: 5))
+        app.textFields["Search huddlz"].typeAfterFocusing("coffee")
+        XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 5))
+        let related = app.buttons["Search groups for “coffee”"]
+        XCTAssertTrue(related.isHittable)
+        XCTAssertLessThanOrEqual(related.frame.maxY, app.buttons["huddl-coffee"].frame.minY)
+        related.tap()
+        XCTAssertTrue(app.textFields["Search groups"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Search groups"].value as? String, "coffee")
+        app.buttons["Clear search"].tap()
+        XCTAssertFalse(app.buttons["Clear search"].exists)
+        app.tabBars.buttons["Discover"].tap()
+        XCTAssertEqual(app.textFields["Search huddlz"].value as? String, "coffee")
+        app.buttons["Clear search"].tap()
+        XCTAssertTrue(app.buttons["huddl-hike"].waitForExistence(timeout: 5))
     }
 
     func testRetryingAFailedSearchShowsCards() {
@@ -59,12 +82,13 @@ final class DiscoveryPagingUITests: DiscoveryUITestCase {
     func testScrollingLoadsTheNextBatchWithoutMovingExistingCards() {
         let book = coffee.replacingOccurrences(of: "coffee", with: "book")
             .replacingOccurrences(of: "Coffee with neighbors", with: "Neighborhood book club")
+        let middle = (1...6).map { coffee.replacingOccurrences(of: "coffee", with: "coffee-\($0)") }
         let garden = coffee.replacingOccurrences(of: "coffee", with: "garden")
             .replacingOccurrences(of: "Coffee with neighbors", with: "Community gardening")
         let app = launch(routes: [
             ["path": "/api/json/huddlz", "query": ["page[after]": "book"],
              "responses": [["status": 200, "body": page([garden]), "delaySeconds": 8]]],
-            route(body: page([coffee, hike, book], next: "https://huddlz.com/api/json/huddlz?page%5Bafter%5D=book"))
+            route(body: page([coffee, hike] + middle + [book], next: "https://huddlz.com/api/json/huddlz?page%5Bafter%5D=book"))
         ])
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["huddl-garden"].exists)
@@ -94,12 +118,7 @@ final class DiscoveryPagingUITests: DiscoveryUITestCase {
         ]])
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 5))
         // The first row moves down during refresh, leaving only the spinner in the center.
-        let firstRow: CGRect
-        if #available(iOS 27, *) {
-            firstRow = app.staticTexts["Find your people."].frame
-        } else {
-            firstRow = app.searchFields.firstMatch.frame
-        }
+        let firstRow = app.scrollViews.staticTexts["Discover"].firstMatch.frame
         let region = CGRect(x: app.frame.midX - 22, y: firstRow.minY, width: 44, height: firstRow.height)
         let clearedRowRegion = CGRect(x: firstRow.minX, y: firstRow.minY, width: 60, height: firstRow.height)
         let captured = Mutex<Data?>(nil)
@@ -111,7 +130,7 @@ final class DiscoveryPagingUITests: DiscoveryUITestCase {
             captureFinished.fulfill()
         }
         let scroll = app.scrollViews.firstMatch
-        scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.23))
+        scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
             .press(forDuration: 0.1, thenDragTo: scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
         wait(for: [captureFinished], timeout: 12)
         let data = captured.withLock { $0 }!
@@ -139,7 +158,7 @@ final class DiscoveryPagingUITests: DiscoveryUITestCase {
         XCTAssertLessThan(contrast(in: clearedRowRegion), 30, "The first row must shift down while refreshing")
         XCTAssertGreaterThan(contrast(in: region), 30, "The native spinner must be visible above the first row")
         XCTAssertTrue(app.buttons["huddl-hike"].waitForExistence(timeout: 12))
-        XCTAssertTrue(app.searchFields.firstMatch.exists)
+        XCTAssertTrue(app.textFields["Search huddlz"].exists)
     }
 }
 
@@ -157,7 +176,7 @@ final class DiscoveryLocationUITests: DiscoveryUITestCase {
         XCTAssertTrue(app.buttons["huddl-hike"].waitForExistence(timeout: 5))
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         XCTAssertFalse(system.alerts.firstMatch.exists)
-        app.searchFields.firstMatch.typeAfterFocusing("coffee\n")
+        app.textFields["Search huddlz"].typeAfterFocusing("coffee\n")
         app.buttons["When: All upcoming"].tap()
         app.buttons["This week"].tap()
         app.buttons["Event type: All types"].tap()
@@ -263,9 +282,9 @@ class DiscoveryUITestCase: XCTestCase {
         XCTAssertTrue(opened, "Maps did not enter the foreground (state: \(maps.state.rawValue)).", file: file, line: line)
     }
 
-    /// The card cover below its date stamp and tag, so the glass overlays cannot skew the pixel count.
+    /// Sample inside the thumbnail, excluding its rounded corners.
     fileprivate static func cardArtwork(_ card: XCUIElement) -> CGRect {
-        CGRect(x: 8, y: 64, width: card.frame.width - 16, height: card.frame.width * 9 / 16 - 64)
+        CGRect(x: 8, y: card.frame.height / 2 - 29, width: 58, height: 58)
     }
 
     /// The upper part of the full-width detail cover, above the fade into the page background.

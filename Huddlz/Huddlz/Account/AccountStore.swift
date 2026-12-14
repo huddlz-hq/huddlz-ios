@@ -9,6 +9,7 @@ final class AccountStore {
         didSet {
             if oldValue?.id != user?.id {
                 sessionRevision = UUID()
+                searchBadges.clear()
                 homeCity = nil
                 savedCity = nil
             }
@@ -22,6 +23,7 @@ final class AccountStore {
     private(set) var canRetrySession = false
     /// False until the saved session has been checked once, so the first search can wait to run as this person.
     private(set) var hasCheckedSession = false
+    let searchBadges = SearchBadgeStore()
     private(set) var attendanceRevision = UUID()
     private(set) var membershipRevision = UUID()
     /// Changes whenever this person blocks or unblocks someone, so lists drop or restore their huddlz.
@@ -116,6 +118,7 @@ final class AccountStore {
             let attendance = try await client.changeAttendance(huddlID: huddlID, action: action, token: token)
             guard user?.id == userID, session == sessionRevision else { throw CancellationError() }
             try Task.checkCancellation()
+            searchBadges.update(attendance, for: huddlID, userID: userID)
             attendanceRevision = UUID()
             return attendance
         } catch AccountError.unauthorized {

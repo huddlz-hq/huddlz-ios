@@ -32,6 +32,15 @@ final class AgendaTabUITests: XCTestCase {
         XCTAssertTrue(hikeRow.waitForExistence(timeout: 5))
     }
 
+    func testEmptyAgendaOpensDiscover() {
+        let app = launch(agendaResponses: [["status": 200, "body": page([])]])
+        openAgenda(app)
+        XCTAssertTrue(app.staticTexts["Nothing on your agenda"].waitForExistence(timeout: 5))
+        app.buttons["Explore huddlz"].tap()
+        XCTAssertTrue(app.textFields["Search huddlz"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Discover"].isSelected)
+    }
+
     private func openAgenda(_ app: XCUIApplication) {
         XCTAssertTrue(app.tabBars.buttons["Agenda"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Agenda"].tap()

@@ -35,7 +35,7 @@ struct AccountView: View {
                             .font(.body.weight(.semibold))
                             .frame(width: 28, height: 28)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                     .buttonBorderShape(.circle)
                     .accessibilityLabel("Close account")
                     .disabled(account.isBusy)
@@ -51,16 +51,12 @@ struct AccountView: View {
                     }
                     .surfaceCard()
                     .disabled(account.isBusy)
-                    Button(role: .destructive) { Task { await account.signOut() } } label: {
+                    Button { Task { await account.signOut() } } label: {
                         Text("Sign out")
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 36)
                     }
-                    .buttonStyle(.glass)
-                    .disabled(account.isBusy)
-                    Button(role: .destructive) { isDeletingAccount = true } label: {
-                        Text("Delete account").sheetLink()
-                    }
+                    .buttonStyle(.bordered)
                     .disabled(account.isBusy)
                 } else if isRegistering {
                     RegistrationForm(email: $email, onSuccess: { isChoosingHome = true }, onSignIn: {
@@ -73,7 +69,7 @@ struct AccountView: View {
                 if account.isBusy && !isRegistering { ProgressView("Please wait…") }
                 if account.canRetrySession {
                     Button("Try checking account again") { Task { await account.restore() } }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
                         .disabled(account.isBusy)
                 }
                 if !isRegistering, let message = account.message {
@@ -81,6 +77,12 @@ struct AccountView: View {
                 }
                 if !isRegistering {
                     supportAndLegalLinks
+                }
+                if account.user != nil {
+                    Button(role: .destructive) { isDeletingAccount = true } label: {
+                        Text("Delete account").sheetLink()
+                    }
+                    .disabled(account.isBusy)
                 }
             }
             .padding(24)
@@ -91,7 +93,7 @@ struct AccountView: View {
             .accessibilityHidden(isResettingPassword || isDeletingAccount || showsBlockedPeople || editCity || editName)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .presentationBackground(.regularMaterial)
+        .presentationBackground(HuddlStyle.background)
         .presentationDetents(dynamicTypeSize.isAccessibilitySize || isRegistering ? [.large] : [.height(account.user == nil ? 760 : 740), .large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(account.isBusy)
@@ -187,11 +189,6 @@ struct AccountView: View {
                     Text("Create an account").sheetLink()
                 }
             }
-            Text("Browse anytime. Sign in when you’re ready.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
         }
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
@@ -217,7 +214,7 @@ struct AccountView: View {
                     .labelStyle(.iconOnly)
                     .frame(width: 30, height: 32)
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.bordered)
             .buttonBorderShape(.circle)
             .disabled(account.isBusy)
         }

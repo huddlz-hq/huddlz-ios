@@ -22,7 +22,7 @@ struct HuddlJoiningView: View {
             } else if let user = account.user, loadedUserID == user.id, failed {
                 Text("Couldn’t load joining details.").foregroundStyle(.secondary)
                 Button("Try loading joining details again") { retry = UUID() }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
             } else if let user = account.user, loadedUserID != user.id {
                 ProgressView("Loading joining details…")
             } else if account.user != nil {

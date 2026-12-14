@@ -28,10 +28,13 @@ struct HuddlLocationView: View {
                     Image(systemName: "mappin.and.ellipse")
                         .font(.title2)
                     VStack(alignment: .leading, spacing: 4) {
-                        if let name = location.item?.name, name != location.address {
-                            Text(name).font(.headline).foregroundStyle(.primary)
+                        let lines = location.address.split(separator: ",", maxSplits: 1)
+                        if lines.count == 2 {
+                            Text(String(lines[0])).font(.headline).foregroundStyle(.primary)
+                            Text(lines[1].trimmingCharacters(in: .whitespaces)).font(.subheadline)
+                        } else {
+                            Text(location.address).font(.headline)
                         }
-                        Text(location.address).multilineTextAlignment(.leading)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "arrow.up.forward.square")
@@ -42,6 +45,7 @@ struct HuddlLocationView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(HuddlStyle.accent)
+            .accessibilityLabel(location.address)
             .accessibilityIdentifier("Open location in Maps")
             .accessibilityHint("Opens this location in Apple Maps")
         }

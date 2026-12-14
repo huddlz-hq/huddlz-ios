@@ -36,6 +36,29 @@ final class GroupsStore {
         await loadPage(userID: userID) { try await account.groups() }
     }
 
+    // Membership search must include groups beyond the first page.
+    func loadMemberships(account: AccountStore) async {
+        guard let userID = account.user?.id else { clear(); return }
+        await loadPage(userID: userID) {
+            var page = try await account.groups()
+            var rows = page.groups
+            var ids = Set(rows.map(\.id))
+            var visited = Set<URL>()
+            while let next = page.next, visited.insert(next).inserted {
+                try Task.checkCancellation()
+                guard account.user?.id == userID else { throw CancellationError() }
+                page = try await account.groupsPage(at: next)
+                rows += page.groups.filter { ids.insert($0.id).inserted }
+            }
+            return GroupsPage(groups: rows, next: nil)
+        }
+    }
+
+    func matching(_ text: String) -> [HostingGroup] {
+        let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return term.isEmpty ? groups : groups.filter { $0.attributes.name.localizedStandardContains(term) }
+    }
+
     func search(_ text: String) async {
         await loadPage(userID: nil) { try await client.searchGroups(text) }
     }

@@ -6,6 +6,30 @@ import Testing
 struct SearchBadgeBehaviorTests {
     private static let session = #"{"token":"fixture-token","user":{"id":"neighbor","email":"neighbor@example.com"}}"#
 
+    @Test("Returning to Discover shows the RSVP immediately while the next badge request is pending")
+    func badgeAfterRSVP() async throws {
+        let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")
+        defer { Task { try? await tokens.clear() } }
+        let pending = PendingHTTPResponse()
+        let account = AccountStore(client: AccountClient { request in
+            switch request.url?.path {
+            case "/api/json/huddlz/coffee/rsvp":
+                return HTTPFixture.response(request, body: #"{"data":{"id":"coffee","attributes":{"attendance_state":"confirmed"}}}"#)
+            case "/api/json/huddlz": return try await pending.fetch(request)
+            default: return HTTPFixture.response(request, body: Self.session)
+            }
+        }, tokens: tokens)
+        await account.signIn(email: "neighbor@example.com", password: "sample-password")
+        _ = try await account.changeAttendance(huddlID: "coffee", action: .reserve)
+        let badges = account.searchBadges
+        let refresh = Task { await badges.load(huddlIDs: ["coffee"], account: account) }
+        await pending.waitUntilRequested()
+        #expect(badges.attendance(for: "coffee", userID: account.user?.id) == .confirmed)
+        pending.finish(body: #"{"data":[{"id":"coffee","attributes":{"attendance_state":"none"}}]}"#)
+        await refresh.value
+        #expect(badges.attendance(for: "coffee", userID: account.user?.id) != .confirmed)
+    }
+
     @Test("A late badge response cannot replace the badges for the current cards")
     func newerCardsWinOverALateResponse() async throws {
         let pending = PendingHTTPResponse()

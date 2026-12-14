@@ -19,12 +19,20 @@ final class SearchBadgeStore {
         userID = nil
     }
 
+    func update(_ attendance: AttendanceState, for id: String, userID: String) {
+        revision = UUID()
+        if self.userID != userID { states = [:] }
+        self.userID = userID
+        states[id] = attendance
+    }
+
     func load(huddlIDs: Set<String>, account: AccountStore) async {
-        clear()
+        revision = UUID()
         let request = revision
-        guard let userID = account.user?.id, !huddlIDs.isEmpty else { return }
-        guard let states = try? await account.attendances(huddlIDs: huddlIDs),
-              request == revision, !Task.isCancelled else { return }
+        guard let userID = account.user?.id, !huddlIDs.isEmpty else { clear(); return }
+        let result = try? await account.attendances(huddlIDs: huddlIDs)
+        guard request == revision, !Task.isCancelled else { return }
+        guard let states = result, account.user?.id == userID else { clear(); return }
         self.states = states
         self.userID = userID
     }

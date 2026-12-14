@@ -16,13 +16,13 @@ struct BlockedPeopleView: View {
                             .font(.body.weight(.semibold))
                             .frame(width: 28, height: 28)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                     .buttonBorderShape(.circle)
                     .accessibilityLabel("Close blocked people")
                 }
                 if store.loadFailed {
                     Text("Couldn’t load the people you blocked.").foregroundStyle(.secondary)
-                    Button("Try loading blocked people again") { retry = UUID() }.buttonStyle(.glass)
+                    Button("Try loading blocked people again") { retry = UUID() }.buttonStyle(.bordered)
                 } else if store.loadedUserID == nil {
                     ProgressView("Loading blocked people…").frame(maxWidth: .infinity, minHeight: 120)
                 } else if store.people.isEmpty {
@@ -62,7 +62,7 @@ struct BlockedPeopleView: View {
                 ProgressView().controlSize(.small)
             } else {
                 Button("Unblock") { Task { await store.unblock(person, account: account) } }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                     .disabled(store.unblocking != nil)
                     .accessibilityLabel("Unblock \(person.name)")
             }

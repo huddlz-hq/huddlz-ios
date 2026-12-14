@@ -35,7 +35,7 @@ struct GroupDetailView: View {
                                 if let location = group.attributes.location, !location.isEmpty {
                                     Label(location, systemImage: "mappin.and.ellipse")
                                         .font(.subheadline)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(HuddlStyle.metadata)
                                 }
                             }
                         }
@@ -44,15 +44,15 @@ struct GroupDetailView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("About this group").font(.title3.bold())
                             Text(group.attributes.description ?? "The group hasn’t added a description yet.")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(HuddlStyle.metadata)
                                 .textSelection(.enabled)
                         }
                         Text("Upcoming huddlz").font(.title3.bold())
                         if let huddlzError {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Couldn’t load upcoming huddlz.").font(.headline)
-                                Text(huddlzError).foregroundStyle(.secondary)
-                                Button("Try loading huddlz again") { reload = UUID() }.buttonStyle(.glass)
+                                Text(huddlzError).foregroundStyle(HuddlStyle.metadata)
+                                Button("Try loading huddlz again") { reload = UUID() }.buttonStyle(.bordered)
                             }
                         } else if !hasLoadedHuddlz {
                             ProgressView("Loading huddlz…").frame(maxWidth: .infinity, minHeight: 120)
@@ -60,18 +60,20 @@ struct GroupDetailView: View {
                             ContentUnavailableView("No upcoming huddlz", systemImage: "calendar",
                                                    description: Text("Check back for the group’s next gathering."))
                         }
-                        ForEach(huddlz) { huddl in
-                            NavigationLink { HuddlDetailView(id: huddl.id) } label: { HuddlCard(huddl: huddl) }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("huddl-\(huddl.id)")
+                        LazyVStack(spacing: 0) {
+                            ForEach(huddlz) { huddl in
+                                NavigationLink { HuddlDetailView(id: huddl.id) } label: { HuddlCard(huddl: huddl) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("huddl-\(huddl.id)")
+                            }
                         }
                         if nextPage != nil {
                             if isLoadingMore {
                                 ProgressView("Loading more…").frame(maxWidth: .infinity)
                             } else {
-                                if moreError { Text("Couldn’t load more huddlz.").foregroundStyle(.secondary) }
+                                if moreError { Text("Couldn’t load more huddlz.").foregroundStyle(HuddlStyle.metadata) }
                                 Button(moreError ? "Try loading more again" : "Load more huddlz") { moreRequest = UUID() }
-                                    .buttonStyle(.glass)
+                                    .buttonStyle(.bordered)
                                     .frame(maxWidth: .infinity)
                             }
                         }
@@ -102,6 +104,8 @@ struct GroupDetailView: View {
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(HuddlStyle.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             // As on the huddl page, the bar names the group only once the page's own title scrolls under it.
             ToolbarItem(placement: .principal) {

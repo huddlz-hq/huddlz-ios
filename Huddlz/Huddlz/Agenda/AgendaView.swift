@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AgendaView: View {
+    var explore: () -> Void = {}
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(AccountStore.self) private var account
     @State private var store = AgendaStore()
@@ -11,20 +12,18 @@ struct AgendaView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    BrandHeader { isShowingAccount = true }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Your agenda")
-                            .font(.system(.largeTitle, design: .rounded, weight: .bold))
-                        Text(subtitle)
-                            .foregroundStyle(.secondary)
+                    PageHeader(title: "Agenda") { isShowingAccount = true }
+                    if account.user != nil, !store.days.isEmpty {
+                        Text(subtitle).foregroundStyle(HuddlStyle.metadata)
                     }
                     SignedInContent(title: "Sign in to see your agenda", symbol: "calendar",
                                     description: "When you RSVP to a huddl, it shows up here.") {
-                        // One view, so the day cards share the stack's spacing and the sign-in sheet attaches once.
                         VStack(alignment: .leading, spacing: 20) { list }
                     }
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 20)
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
             }
@@ -71,8 +70,13 @@ struct AgendaView: View {
                     .primaryAction()
             }
         } else if store.loadedUserID != nil, store.days.isEmpty {
-            ContentUnavailableView("Nothing on your agenda", systemImage: "calendar",
-                                   description: Text("RSVP to a huddl in Discover and it will show up here."))
+            ContentUnavailableView {
+                Label("Nothing on your agenda", systemImage: "calendar")
+            } description: {
+                Text("When you RSVP or join a waitlist, the huddl will appear here.")
+            } actions: {
+                Button("Explore huddlz", action: explore).primaryAction().controlSize(.large)
+            }
         } else {
             ForEach(store.days) { day in
                 daySection(day)
@@ -80,23 +84,18 @@ struct AgendaView: View {
         }
     }
 
-    /// A day's huddlz share one card under a small heading, as on the canvas.
     private func daySection(_ day: AgendaDay) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(day.title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
+                .font(.system(.title3, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) {
-                ForEach(Array(day.entries.enumerated()), id: \.element.id) { index, entry in
-                    if index > 0 { Divider().padding(.horizontal, 16) }
-                    NavigationLink { HuddlDetailView(id: entry.id) } label: { AgendaRow(entry: entry) }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("agenda-\(entry.id)")
+            ForEach(day.entries) { entry in
+                NavigationLink { HuddlDetailView(id: entry.id) } label: {
+                    HuddlCard(huddl: entry.huddl, attendance: entry.attendance, showsDate: false)
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("agenda-\(entry.id)")
             }
-            .surfaceCard()
         }
     }
 
@@ -104,45 +103,6 @@ struct AgendaView: View {
         let userID: String?
         let retry: UUID
         let attendanceRevision: UUID
-    }
-}
-
-private struct AgendaRow: View {
-    let entry: AgendaEntry
-
-    private var huddl: Huddl { entry.huddl }
-    private var time: String { "\(huddl.startClock) \(huddl.timeZoneLabel)" }
-
-    var body: some View {
-        // The day heading above the card carries the date, so the row gives its width to the title.
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(huddl.title).font(.headline)
-                // The meta line stacks at larger text sizes instead of squeezing the location.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        Text(time)
-                        Circle().fill(.tertiary).frame(width: 3, height: 3)
-                        Text(huddl.venueName).lineLimit(1)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(time)
-                        Text(huddl.venueName).lineLimit(2)
-                    }
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            TintPill(title: entry.attendance == .waitlisted ? "Waitlisted" : "Going",
-                     tint: entry.attendance == .waitlisted ? HuddlStyle.hybrid : HuddlStyle.accent)
-                .fixedSize()
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
     }
 }
 

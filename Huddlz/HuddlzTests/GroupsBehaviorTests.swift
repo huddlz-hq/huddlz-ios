@@ -7,6 +7,28 @@ struct GroupsBehaviorTests {
     private static let session = #"{"token":"fixture-token","user":{"id":"neighbor","email":"neighbor@example.com"}}"#
     private static let neighbors = #"{"type":"group","id":"neighbors","attributes":{"name":"Juniper Neighbors","location":"Austin, TX","image_url":"https://huddlz.com/uploads/groups/neighbors_thumb.jpg"}}"#
 
+    @Test("Searching your groups finds a membership on another page and clearing restores the full list")
+    func searchMemberships() async {
+        let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")
+        defer { Task { try? await tokens.clear() } }
+        let account = AccountStore(client: AccountClient { request in
+            guard request.url?.path == "/api/json/groups/mine" else {
+                return HTTPFixture.response(request, body: Self.session)
+            }
+            if HTTPFixture.parameters(request)["page[offset]"] == "20" {
+                let books = #"{"id":"books","attributes":{"name":"Book Club"}}"#
+                return HTTPFixture.response(request, body: HTTPFixture.page([books]))
+            }
+            let next = "https://huddlz.com/api/json/groups/mine?page%5Boffset%5D=20"
+            return HTTPFixture.response(request, body: HTTPFixture.page([Self.neighbors], next: next))
+        }, tokens: tokens)
+        await account.signIn(email: "neighbor@example.com", password: "sample-password")
+        let store = GroupsStore()
+        await store.loadMemberships(account: account)
+        #expect(store.matching("  BOOK ").map(\.id) == ["books"])
+        #expect(store.matching("").map(\.id) == ["neighbors", "books"])
+    }
+
     @Test("Visitors can find groups by name and clear the search to browse all groups")
     func browsePublicGroups() async {
         let store = GroupsStore(client: DiscoveryClient { request in

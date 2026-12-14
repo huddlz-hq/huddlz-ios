@@ -32,7 +32,13 @@ final class HuddlLocationStore {
             let items = try await fetch(request)
             guard !Task.isCancelled else { return }
             // Leave ambiguous destinations for people to choose in Maps.
-            if items.count == 1 { item = items[0] }
+            guard items.count == 1, let result = items.first else { return }
+            // A single street result can still point to a different road.
+            if let name = result.name, name.first?.isNumber == true {
+                let street = name.split(separator: ",").first.map(String.init) ?? name
+                guard address.localizedStandardContains(street) else { return }
+            }
+            item = result
         } catch {
             // The address remains available even when the map lookup fails.
         }

@@ -17,6 +17,12 @@ struct LocationSearchView: View {
         NavigationStack {
             List {
                 Section {
+                    SearchField(prompt: "City or postal code", text: $text)
+                        .onSubmit { submit() }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+                Section {
                     Button {
                         currentLocation.request()
                     } label: {
@@ -29,19 +35,6 @@ struct LocationSearchView: View {
                     if let message = currentLocation.errorMessage {
                         Text(message)
                     }
-                }
-                Section {
-                    // The keyboard's Search key runs the search.
-                    Label {
-                        TextField("City or postal code", text: $text)
-                            .submitLabel(.search)
-                            .autocorrectionDisabled()
-                            .onSubmit { submit() }
-                    } icon: {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    }
-                } footer: {
-                    Text("Search for a city or postal code, then choose a place to find huddlz nearby.")
                 }
                 if let place {
                     Section("Selected location") {
@@ -72,6 +65,7 @@ struct LocationSearchView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Search location")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -90,7 +84,7 @@ struct LocationSearchView: View {
             .task(id: request) { await store.search(request.text) }
         }
         // Matches the account sheets.
-        .presentationBackground(.regularMaterial)
+        .presentationBackground(HuddlStyle.background)
     }
 
     private func submit() { request = SearchRequest(text: text) }

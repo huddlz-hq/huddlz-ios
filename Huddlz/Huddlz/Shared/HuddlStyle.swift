@@ -5,16 +5,26 @@ enum HuddlStyle {
     static let accent = Color("AccentColor")
     static let online = Color("OnlineColor")
     static let hybrid = Color("HybridColor")
-    static let background = Color(uiColor: .systemGroupedBackground)
-    static let surface = Color(uiColor: .secondarySystemGroupedBackground)
-    static let cardRadius: CGFloat = 20
+    static let metadata = Color.primary.opacity(0.68)
+    static let background = Color(uiColor: .systemBackground)
+    static let surface = Color(uiColor: .secondarySystemBackground)
+    static let cardRadius: CGFloat = 16
 }
 
 extension View {
-    /// The accent switches from deep teal to bright cyan in dark mode.
     func primaryAction() -> some View {
-        buttonStyle(.glassProminent)
-            .foregroundStyle(Color(uiColor: .systemBackground))
+        modifier(PrimaryAction())
+    }
+}
+
+private struct PrimaryAction: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        content
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.roundedRectangle(radius: 14))
+            .foregroundStyle(enabled ? HuddlStyle.background : HuddlStyle.metadata)
     }
 }
 
@@ -28,61 +38,72 @@ extension EventType {
     }
 }
 
-/// The grouped background with the web app's soft accent and pink glows behind the content.
 struct AmbientBackground: View {
     var body: some View {
-        ZStack {
-            HuddlStyle.background
-            Circle()
-                .fill(HuddlStyle.accent.opacity(0.14))
-                .frame(width: 340, height: 340)
-                .blur(radius: 60)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .offset(x: -90, y: -40)
-            Circle()
-                .fill(HuddlStyle.online.opacity(0.10))
-                .frame(width: 340, height: 340)
-                .blur(radius: 60)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                .offset(x: 130)
-        }
-        .clipped()
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
+        HuddlStyle.background.ignoresSafeArea().accessibilityHidden(true)
     }
 }
 
-struct HuddlArtwork: View {
-    let huddl: Huddl
-    /// Full-bleed covers (Discover cards, the huddl page) drop the corner radius and tint the fallback by event type.
-    var fullBleed = false
-    var symbolSize: CGFloat = 58
+/// Use the same illustration on the row and detail page when there is no cover.
+struct CoverArt: View {
+    let name: String
+    let url: URL?
 
     var body: some View {
-        Color.clear
-            .aspectRatio(16 / 9, contentMode: .fit)
-            .overlay {
-                AsyncImage(url: huddl.imageURL) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    ZStack {
-                        if fullBleed {
-                            LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.06)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                        } else {
-                            HuddlStyle.accent.opacity(0.10)
-                        }
-                        Image(systemName: huddl.attributes.eventType.symbol)
-                            .font(.system(size: symbolSize, weight: .medium))
-                            .foregroundStyle(tint)
-                    }
-                }
+        Color.clear.overlay {
+            AsyncImage(url: url) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                illustration
             }
-            .clipShape(.rect(cornerRadius: fullBleed ? 0 : 24))
-            .accessibilityHidden(true)
+        }
+        .clipped()
+        .accessibilityHidden(true)
     }
 
-    private var tint: Color { fullBleed ? huddl.attributes.eventType.tint : HuddlStyle.accent }
+    private var illustration: some View {
+        let (sky, ink, symbol) = palette
+        return GeometryReader { geometry in
+            let w = geometry.size.width
+            let h = geometry.size.height
+            ZStack {
+                sky
+                Circle().fill(.white.opacity(0.48))
+                    .frame(width: h * 0.52)
+                    .position(x: w * 0.72, y: h * 0.28)
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: h * 0.58))
+                    path.addCurve(to: CGPoint(x: w, y: h * 0.65),
+                                  control1: CGPoint(x: w * 0.4, y: h * 0.94),
+                                  control2: CGPoint(x: w * 0.69, y: h * 0.42))
+                    path.addLine(to: CGPoint(x: w, y: h))
+                    path.addLine(to: CGPoint(x: 0, y: h))
+                    path.closeSubpath()
+                }
+                .fill(ink.opacity(0.19))
+                Image(systemName: symbol)
+                    .font(.system(size: min(w, h) * 0.44, weight: .medium))
+                    .foregroundStyle(ink)
+            }
+        }
+    }
+
+    private var palette: (Color, Color, String) {
+        let text = name.lowercased()
+        if text.contains("book") {
+            return (Color(red: 0.84, green: 0.79, blue: 1), .indigo, "books.vertical.fill")
+        }
+        if text.contains("coffee") || text.contains("café") {
+            return (Color(red: 1, green: 0.83, blue: 0.53), .brown, "cup.and.saucer.fill")
+        }
+        if text.contains("hik") || text.contains("trail") {
+            return (Color(red: 0.65, green: 0.91, blue: 0.82), Color(red: 0.02, green: 0.36, blue: 0.32), "mountain.2.fill")
+        }
+        if text.contains("elixir") || text.contains("swift") || text.contains("code") || text.contains("otp") {
+            return (Color(red: 0.73, green: 0.86, blue: 1), .indigo, "chevron.left.forwardslash.chevron.right")
+        }
+        return (Color(red: 1, green: 0.76, blue: 0.69), Color(red: 0.66, green: 0.17, blue: 0.26), "sun.horizon.fill")
+    }
 }
 
 /// A 48-point tile with the month over the day, as on the web app's cards. It is solid rather than glass
@@ -142,51 +163,6 @@ struct EventTypePill: View {
     }
 }
 
-/// The huddlz square emblem and wordmark shared by tab headers.
-struct BrandWordmark: View {
-    var body: some View {
-        HStack(spacing: 10) {
-            Text("h")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Color(uiColor: .systemBackground))
-                .frame(width: 28, height: 28)
-                .background(HuddlStyle.accent, in: .rect(cornerRadius: 8))
-                .accessibilityHidden(true)
-            Text("huddlz")
-                .font(.system(size: 16, weight: .heavy))
-                .tracking(-0.5)
-        }
-        .fixedSize()
-    }
-}
-
-/// The circular glass Account button, showing the signed-in member's photo when available.
-struct AccountButton: View {
-    let openAccount: () -> Void
-    @Environment(AccountStore.self) private var account
-
-    var body: some View {
-        Button(action: openAccount) {
-            if let avatarURL = account.user?.avatarURL {
-                AsyncImage(url: avatarURL) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Image(systemName: "person.crop.circle").font(.title3)
-                }
-                .frame(width: 28, height: 28)
-                .clipShape(.circle)
-            } else {
-                Image(systemName: "person.crop.circle")
-                    .font(.title3)
-                    .frame(width: 28, height: 28)
-            }
-        }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
-        .accessibilityLabel("Account")
-    }
-}
-
 /// The signed-in member's profile photo, falling back to their initials circle when no photo is set.
 struct AccountAvatar: View {
     let user: AccountUser
@@ -218,58 +194,15 @@ struct AccountAvatar: View {
     }
 }
 
-/// The wordmark and glass Account button that open each tab, as on the web app's header.
-struct BrandHeader: View {
-    let openAccount: () -> Void
-
-    var body: some View {
-        HStack {
-            BrandWordmark()
-            Spacer(minLength: 8)
-            AccountButton(openAccount: openAccount)
-        }
-    }
-}
-
-/// A square tile showing the group's image, or its initial in a stable brand tint when no image is set.
 struct GroupTile: View {
     let name: String
     var imageURL: URL? = nil
-    var size: CGFloat = 48
+    var size: CGFloat = 74
 
     var body: some View {
-        let radius = size * 0.29
-        let monogram = Text(initial)
-            .font(.system(size: size * 0.42, weight: .heavy, design: .rounded))
-            .foregroundStyle(tint)
+        CoverArt(name: name, url: imageURL)
             .frame(width: size, height: size)
-            .background(tint.opacity(0.14), in: .rect(cornerRadius: radius))
-
-        Group {
-            if let imageURL {
-                AsyncImage(url: imageURL) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    monogram
-                }
-                .frame(width: size, height: size)
-                .clipShape(.rect(cornerRadius: radius))
-            } else {
-                monogram
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var tint: Color {
-        let palette = [HuddlStyle.accent, HuddlStyle.online, HuddlStyle.hybrid, Color.indigo, Color.green]
-        // A stable sum of the name's characters, since Swift's hash values change between launches.
-        let sum = name.unicodeScalars.reduce(0) { $0 + Int($1.value) }
-        return palette[sum % palette.count]
-    }
-
-    private var initial: String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "h"
+            .clipShape(.rect(cornerRadius: 16))
     }
 }
 
@@ -279,7 +212,6 @@ struct SurfaceCard: ViewModifier {
         content
             .background(HuddlStyle.surface)
             .clipShape(.rect(cornerRadius: HuddlStyle.cardRadius))
-            .overlay { RoundedRectangle(cornerRadius: HuddlStyle.cardRadius).strokeBorder(.quaternary) }
     }
 }
 
@@ -299,7 +231,7 @@ struct SheetHeader<Trailing: View>: View {
                 Text(title)
                     .font(.system(.title, design: .rounded, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
-                Text(subtitle).foregroundStyle(.secondary)
+                Text(subtitle).foregroundStyle(HuddlStyle.metadata)
             }
             Spacer(minLength: 8)
             trailing()
@@ -321,7 +253,7 @@ struct FormField<Content: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(HuddlStyle.metadata)
                 .padding(.leading, 4)
             content()
         }

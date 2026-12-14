@@ -31,7 +31,7 @@ struct DeleteAccountView: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.borderedProminent)
                 .tint(.red)
                 .disabled(!canDelete)
                 if account.isBusy { ProgressView("Deleting…") }

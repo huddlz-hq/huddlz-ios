@@ -11,6 +11,7 @@ final class GroupsTabUITests: XCTestCase {
     func testGroupsListMembershipsAndOpenTheGroupWithItsHuddlz() {
         let app = launch(groupsResponses: [["status": 200, "body": page([neighbors, runners])]])
         openGroups(app)
+        app.buttons["Your groups"].tap()
         XCTAssertTrue(app.buttons["group-neighbors"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["group-neighbors"].label.contains("Juniper Neighbors"))
         XCTAssertTrue(app.buttons["group-neighbors"].label.contains("Austin, TX"))
@@ -24,7 +25,7 @@ final class GroupsTabUITests: XCTestCase {
         XCTAssertTrue(app.buttons["group-runners"].waitForExistence(timeout: 5))
     }
 
-    func testJoiningFromExploreAddsTheGroupToYourGroups() {
+    func testJoiningFromAllGroupsAddsTheGroupToYourGroups() {
         let app = launch(groupsResponses: [["status": 200, "body": page([])], ["status": 200, "body": page([neighbors])]], extraRoutes: [
             ["path": "/api/json/groups/search", "query": [:], "responses": [["status": 200, "body": page([neighbors, runners])]]],
             ["path": "/api/json/groups/mine", "query": ["filter[id][eq]": "neighbors"],
@@ -32,8 +33,6 @@ final class GroupsTabUITests: XCTestCase {
             ["path": "/api/json/group_members/join", "query": [:], "responses": [["status": 201, "body": #"{"data":{"id":"membership"}}"#]]]
         ])
         openGroups(app)
-        XCTAssertTrue(app.buttons["Explore groups"].waitForExistence(timeout: 10))
-        app.buttons["Explore groups"].tap()
         XCTAssertTrue(app.buttons["group-neighbors"].waitForExistence(timeout: 10))
         app.buttons["group-neighbors"].tap()
         XCTAssertTrue(app.buttons["Join group"].waitForExistence(timeout: 10))
@@ -41,7 +40,7 @@ final class GroupsTabUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["You’re a member"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Your groups"].tap()
-        XCTAssertTrue(app.textFields["Search groups"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Search groups"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["group-neighbors"].waitForExistence(timeout: 10))
     }
 

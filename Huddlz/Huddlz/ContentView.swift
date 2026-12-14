@@ -9,11 +9,34 @@ struct ContentView: View {
     @State private var account = AccountStore()
     @SceneStorage("selectedTab") private var selectedTab = AppTab.discover
 
+    @State private var huddlSearch = ""
+    @State private var groupSearch = ""
+    @State private var discoverRoot = UUID()
+    @State private var groupsRoot = UUID()
+
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Discover", systemImage: "magnifyingglass", value: .discover) { DiscoveryView() }
-            Tab("Agenda", systemImage: "calendar", value: .agenda) { AgendaView() }
-            Tab("Groups", systemImage: "person.2", value: .groups) { GroupsView() }
+            Tab("Discover", systemImage: "safari", value: .discover) {
+                DiscoveryView(searchText: $huddlSearch, root: discoverRoot) { term in
+                    groupSearch = term
+                    groupsRoot = UUID()
+                    selectedTab = .groups
+                }
+            }
+            Tab("Agenda", systemImage: "calendar", value: .agenda) {
+                AgendaView {
+                    discoverRoot = UUID()
+                    selectedTab = .discover
+                }
+            }
+            Tab("Groups", systemImage: "person.2", value: .groups) {
+                GroupsView(search: $groupSearch) { term in
+                    huddlSearch = term
+                    discoverRoot = UUID()
+                    selectedTab = .discover
+                }
+                .id(groupsRoot)
+            }
         }
         .tint(HuddlStyle.accent)
         .environment(account)

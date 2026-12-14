@@ -1,86 +1,54 @@
 import SwiftUI
 
-/// The huddl card shared by Discover and group pages: a cover with the date stamp and tag, then host, title, and meta.
 struct HuddlCard: View {
     let huddl: Huddl
-    var attendance: AttendanceState? = nil
+    var attendance: AttendanceState?
+    var showsDate = true
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HuddlArtwork(huddl: huddl, fullBleed: true)
-                .overlay(alignment: .top) {
-                    HStack(alignment: .top) {
-                        DateStamp(date: huddl.attributes.startsAt, timeZone: huddl.timeZone)
-                        Spacer(minLength: 8)
-                        tag
-                    }
-                    .padding(12)
-                }
-            VStack(alignment: .leading, spacing: 6) {
-                if let hostName = huddl.hostName {
-                    Text(hostName)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
-                Text(huddl.title)
-                    .font(.system(.title3, design: .rounded, weight: .semibold))
-                // The meta line stacks at larger text sizes instead of pushing the location off the card.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        Text(time)
-                        ForEach(details, id: \.self) { detail in
-                            Circle().fill(.tertiary).frame(width: 3, height: 3)
-                            Text(detail).lineLimit(1)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(time)
-                        ForEach(details, id: \.self) { Text($0).lineLimit(2) }
-                    }
-                }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(.top, 4)
+        HStack(spacing: 14) {
+            if !typeSize.isAccessibilitySize {
+                CoverArt(name: huddl.title, url: huddl.imageURL)
+                    .frame(width: 74, height: 74)
+                    .clipShape(.rect(cornerRadius: 16))
             }
-            .padding(16)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(time)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(HuddlStyle.accent)
+                Text(huddl.title)
+                    .font(.system(.headline, design: .rounded, weight: .bold))
+                Text(venue)
+                    .font(.subheadline)
+                    .foregroundStyle(HuddlStyle.metadata)
+                if let attendance, attendance != .none {
+                    Label(attendance == .confirmed ? "Going" : "Waitlisted", systemImage: attendance.symbol)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(attendance == .confirmed ? HuddlStyle.accent : HuddlStyle.hybrid)
+                }
+            }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .surfaceCard()
+        .padding(.vertical, 14)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(.quaternary).frame(height: 0.5)
+                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 88)
+        }
+        .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 
-    private var time: String { "\(huddl.startTime) \(huddl.timeZoneLabel)" }
-
-    private var badge: AttendanceState? {
-        attendance == .confirmed || attendance == .waitlisted ? attendance : nil
+    private var time: String {
+        var format = Date.FormatStyle()
+        format.timeZone = huddl.timeZone
+        let date = huddl.attributes.startsAt.formatted(format.weekday(.abbreviated).month(.abbreviated).day())
+        let clock = "\(huddl.startClock) \(huddl.timeZoneLabel)"
+        return showsDate ? "\(date) · \(clock)" : clock
     }
 
-    /// The event type moves into this line when an RSVP takes the tag's place, and a
-    /// location that only repeats the type (an online huddl with no venue) is not said twice.
-    private var details: [String] {
-        let type = huddl.attributes.eventType.title
-        if badge != nil { return type == huddl.location ? [huddl.location] : [type, huddl.location] }
-        return type == huddl.location ? [] : [huddl.location]
-    }
-
-    @ViewBuilder private var tag: some View {
-        Group {
-            if let badge {
-                // Waitlisted takes the warm tone, as on the agenda.
-                Label(badge == .confirmed ? "Going" : "Waitlisted", systemImage: badge.symbol)
-                    .foregroundStyle(badge == .confirmed ? HuddlStyle.accent : HuddlStyle.hybrid)
-            } else {
-                HStack(spacing: 6) {
-                    Circle().frame(width: 6, height: 6)
-                    Text(huddl.attributes.eventType.title)
-                }
-                .foregroundStyle(huddl.attributes.eventType.tint)
-            }
-        }
-        .font(.caption.weight(.semibold))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .frame(minHeight: 28)
-        .glassEffect()
+    private var venue: String {
+        if huddl.attributes.eventType == .hybrid { return "\(huddl.venueName) + online" }
+        return huddl.venueName
     }
 }

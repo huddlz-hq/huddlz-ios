@@ -39,7 +39,7 @@ struct GroupMembershipView: View {
                 ProgressView("Checking membership…")
             case .unavailable:
                 Text("Couldn’t check your membership.").foregroundStyle(.secondary)
-                Button("Try again") { Task { await membership.load(account: account) } }.buttonStyle(.glass)
+                Button("Try again") { Task { await membership.load(account: account) } }.buttonStyle(.bordered)
             }
             if membership.isChanging { ProgressView("Updating membership…") }
             if let message = membership.errorMessage {
@@ -57,7 +57,7 @@ struct GroupMembershipView: View {
 
     private var leaveButton: some View {
         Button("Leave group") { confirmLeave = true }
-            .buttonStyle(.glass)
+            .buttonStyle(.bordered)
             .confirmationDialog("Leave \(group.attributes.name)?", isPresented: $confirmLeave, titleVisibility: .visible) {
                 Button("Leave group", role: .destructive) {
                     Task {

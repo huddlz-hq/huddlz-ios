@@ -20,7 +20,7 @@ final class ModerationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Organizer blocked"].waitForExistence(timeout: 10))
         app.buttons["OK"].tap()
         // Blocking leaves the huddl page, and Discover drops the organizer's huddl.
-        XCTAssertTrue(app.staticTexts["Find your people."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textFields["Search huddlz"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForNonExistence(timeout: 10))
     }
 
@@ -29,6 +29,7 @@ final class ModerationUITests: XCTestCase {
         app.launchWithSavedSession()
         XCTAssertTrue(app.tabBars.buttons["Groups"].waitForExistence(timeout: 60))
         app.tabBars.buttons["Groups"].tap()
+        app.buttons["Your groups"].tap()
         XCTAssertTrue(app.buttons["group-neighbors"].waitForExistence(timeout: 10))
         app.buttons["group-neighbors"].tap()
         XCTAssertTrue(app.staticTexts["No upcoming huddlz"].waitForExistence(timeout: 10))

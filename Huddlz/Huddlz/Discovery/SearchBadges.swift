@@ -43,8 +43,8 @@ struct SearchBadgeLoader: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .task(id: RequestID(userID: account.user?.id, huddlIDs: huddlIDs, phase: phase, refresh: refresh, attendanceRevision: account.attendanceRevision)) {
-                store.clear()
-                guard phase == .active, account.user != nil, !huddlIDs.isEmpty else { return }
+                guard phase == .active, account.user != nil else { store.clear(); return }
+                guard !huddlIDs.isEmpty else { return }
                 // Combine visibility updates during scrolling into one request.
                 try? await Task.sleep(for: .milliseconds(150))
                 guard !Task.isCancelled else { return }
