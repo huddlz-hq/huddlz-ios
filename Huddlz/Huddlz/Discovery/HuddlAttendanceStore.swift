@@ -9,6 +9,7 @@ final class HuddlAttendanceStore {
     private(set) var loadFailed = false
     private(set) var isChanging = false
     private(set) var actionError: String?
+    private(set) var offersWaitlist = false
     private var readRevision = UUID()
 
     func clear() {
@@ -16,6 +17,8 @@ final class HuddlAttendanceStore {
         attendance = nil
         loadedUserID = nil
         loadFailed = false
+        actionError = nil
+        offersWaitlist = false
     }
 
     func load(huddlID: String, account: AccountStore) async {
@@ -44,10 +47,17 @@ final class HuddlAttendanceStore {
             readRevision = UUID()
             attendance = result
             loadedUserID = account.user?.id
+            offersWaitlist = false
         } catch is CancellationError {
             return
         } catch let error as RSVPError {
             actionError = error.message
+            // Capacity isn't in the public response. Only offer a place after the server refuses a full RSVP.
+            if action == .reserve {
+                offersWaitlist = error.message.localizedCaseInsensitiveContains("huddl is full")
+            } else if action == .waitlist, error.message.localizedCaseInsensitiveContains("RSVP directly") {
+                offersWaitlist = false
+            }
         } catch {
             actionError = "Couldn’t update your RSVP. Please try again."
         }

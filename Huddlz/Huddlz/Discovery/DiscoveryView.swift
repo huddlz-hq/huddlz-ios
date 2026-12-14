@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct DiscoveryView: View {
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var isShowingAccount = false
     @State private var store = DiscoveryStore()
     @State private var badges = SearchBadgeStore()
@@ -19,22 +18,24 @@ struct DiscoveryView: View {
         .onChange(of: searchText) { _, value in
             if value.isEmpty { preferences.query.text = "" }
         }
-        .task(id: account.user?.id) { await preferences.loadProfile(for: account) }
-        .sheet(isPresented: $isShowingAccount) { AccountView { preferences.selectPlace($0) } }
+        .task(id: Profile(userID: account.user?.id, savedCity: account.savedCity)) { await preferences.loadProfile(for: account) }
+        .sheet(isPresented: $isShowingAccount) { AccountView() }
         .sheet(isPresented: $isChoosingLocation) {
             LocationSearchView(place: Binding(get: { preferences.query.place }, set: { preferences.selectPlace($0) }))
         }
     }
 
-    private var usesNavigationBarSearch: Bool {
-        if #available(iOS 27, *) { true } else { false }
+    private struct Profile: Equatable {
+        let userID: String?
+        let savedCity: DiscoveryPlace?
     }
 
     private var discoveryContent: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                if !usesNavigationBarSearch {
-                    BrandHeader { isShowingAccount = true }
+                if #unavailable(iOS 27) {
+                    FeedSearchBar(text: $searchText) { preferences.query.text = searchText }
+                        .padding(.horizontal, -8)
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Find your people.")
@@ -48,22 +49,9 @@ struct DiscoveryView: View {
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
-            .padding(.top, usesNavigationBarSearch ? 8 : 20)
+            .padding(.top, 8)
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
-        }
-        // With the navigation bar hidden on iOS 26, fade scrolled cards under the status bar.
-        .overlay(alignment: .top) {
-            if horizontalSizeClass == .compact, !usesNavigationBarSearch {
-                GeometryReader { proxy in
-                    LinearGradient(colors: [HuddlStyle.background, HuddlStyle.background.opacity(0)],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: proxy.safeAreaInsets.top + 16)
-                        .ignoresSafeArea(edges: .top)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
         }
         .background { AmbientBackground() }
         .background { SearchBadgeLoader(store: badges, visibility: visibility, refresh: badgeRefresh) }
@@ -71,10 +59,19 @@ struct DiscoveryView: View {
         .onChange(of: store.isLoading) { _, isLoading in
             if isLoading { visibility.clear() }
         }
-        .modifier(DiscoverySearchChrome(searchText: $searchText,
-                                        usesNavigationBarSearch: usesNavigationBarSearch,
-                                        horizontalSizeClass: horizontalSizeClass,
-                                        openAccount: { isShowingAccount = true }))
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                BrandWordmark()
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) {
+                AccountButton { isShowingAccount = true }
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        .modifier(DiscoverySearch(text: $searchText) { preferences.query.text = searchText })
         // The first search waits for the saved session check, so it runs once, as the right person.
         .task(id: SearchRequest(query: preferences.query, userID: account.user?.id, isReady: account.hasCheckedSession)) {
             guard account.hasCheckedSession else { return }
@@ -88,7 +85,6 @@ struct DiscoveryView: View {
                 badgeRefresh = UUID()
             }
         }
-        .onSubmit(of: .search) { preferences.query.text = searchText }
         .refreshable { await refresh() }
         .navigationDestination(for: Huddl.ID.self) { HuddlDetailView(id: $0) }
     }
@@ -158,7 +154,7 @@ struct DiscoveryView: View {
                 ForEach(DiscoveryDates.allCases) { date in Text(date.title).tag(date) }
             }
         } label: {
-            Label(preferences.query.dates.title, systemImage: "calendar")
+            Label(preferences.query.dates == .upcoming ? "Date" : preferences.query.dates.title, systemImage: "calendar")
                 .frame(minHeight: 32)
         }
         .foregroundStyle(preferences.query.dates == .upcoming ? Color.primary : HuddlStyle.accent)
@@ -172,7 +168,7 @@ struct DiscoveryView: View {
                 ForEach(EventType.allCases) { type in Text(type.title).tag(Optional(type)) }
             }
         } label: {
-            Label(preferences.query.eventType?.title ?? "All types", systemImage: "person.2")
+            Label(preferences.query.eventType?.title ?? "Type", systemImage: "person.2")
                 .frame(minHeight: 32)
         }
         .foregroundStyle(preferences.query.eventType == nil ? Color.primary : HuddlStyle.accent)
@@ -206,7 +202,7 @@ struct DiscoveryView: View {
                 Text(message)
             } actions: {
                 Button("Try again") { Task { await store.search(preferences.query, token: await account.browsingToken()) } }
-                    .buttonStyle(.glassProminent)
+                    .primaryAction()
             }
         } else if store.huddlz.isEmpty {
             ContentUnavailableView {
@@ -240,36 +236,52 @@ struct DiscoveryView: View {
     }
 }
 
-private struct DiscoverySearchChrome: ViewModifier {
-    @Binding var searchText: String
-    let usesNavigationBarSearch: Bool
-    let horizontalSizeClass: UserInterfaceSizeClass?
-    let openAccount: () -> Void
+// On iOS 26, the navigation drawer can trap the lazy feed in a layout loop while paging.
+private struct DiscoverySearch: ViewModifier {
+    @Binding var text: String
+    let submit: () -> Void
 
     func body(content: Content) -> some View {
-        if usesNavigationBarSearch {
-            // iOS 27 keeps the Discover tab inside the tab bar pill and places `.searchable` in the navigation bar.
+        if #available(iOS 27, *) {
             content
-                .navigationTitle("")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar(.visible, for: .navigationBar)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        BrandWordmark()
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                    ToolbarItem(placement: .topBarTrailing) {
-                        AccountButton(openAccount: openAccount)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-                .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search huddlz")
+                .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search huddlz")
+                .onSubmit(of: .search, submit)
         } else {
-            // iOS 26 puts the search-role tab's field in the bottom tab bar and expands it when tapped.
-            content
-                .toolbar(horizontalSizeClass == .compact ? .hidden : .automatic, for: .navigationBar)
-                .searchable(text: $searchText, prompt: "Search huddlz")
-                .searchToolbarBehavior(.minimize)
+            content.scrollDismissesKeyboard(.immediately)
+        }
+    }
+}
+
+private struct FeedSearchBar: UIViewRepresentable {
+    @Binding var text: String
+    let submit: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UISearchBar {
+        let bar = UISearchBar()
+        bar.searchBarStyle = .minimal
+        bar.placeholder = "Search huddlz"
+        bar.delegate = context.coordinator
+        return bar
+    }
+
+    func updateUIView(_ bar: UISearchBar, context: Context) {
+        context.coordinator.field = self
+        if bar.text != text { bar.text = text }
+    }
+
+    final class Coordinator: NSObject, UISearchBarDelegate {
+        var field: FeedSearchBar
+        init(_ field: FeedSearchBar) { self.field = field }
+
+        func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
+            field.text = searchText
+        }
+
+        func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+            searchBar.resignFirstResponder()
+            field.submit()
         }
     }
 }

@@ -9,9 +9,11 @@ final class RegistrationUITests: RegistrationUITestCase {
         app.buttons["This week"].tap()
         openRegistration(app)
         fillRegistration(app)
-        XCTAssertTrue(app.buttons["Terms of Service"].exists)
-        XCTAssertTrue(app.buttons["Code of Conduct"].exists)
-        XCTAssertTrue(app.buttons["Privacy Policy"].exists)
+        for title in ["Terms of Service", "Code of Conduct", "Privacy Policy"] {
+            // iOS 27 exposes SwiftUI links as links. iOS 26 uses buttons.
+            let link = app.links[title]
+            XCTAssertTrue(link.exists || app.buttons[title].exists, "Missing \(title)")
+        }
         XCTAssertFalse(app.buttons["Create account"].isEnabled)
         app.switches["Accept legal documents"].tap()
         app.buttons["Create account"].tap()
@@ -165,7 +167,9 @@ class RegistrationUITestCase: XCTestCase {
         app.launchEnvironment["HUDDLZ_UI_SESSION_ID"] = UUID().uuidString
         let routes: [[String: Any]] = [
             ["path": "/api/json/huddlz", "query": [:], "responses": [["status": 200, "body": "{\"data\":[]}"]]],
-            ["path": "/api/auth/register", "query": [:], "responses": responses ?? [["status": 201, "body": "{\"token\":\"fixture-token\",\"user\":\(user)}"]]],
+            ["path": "/api/auth/register", "query": [:],
+             "bodyFields": ["password": "sample-password", "password_confirmation": "sample-password"],
+             "responses": responses ?? [["status": 201, "body": "{\"token\":\"fixture-token\",\"user\":\(user)}"]]],
             ["path": "/api/auth/me", "query": [:], "responses": [["status": 200, "body": "{\"user\":\(user)}"]]],
             ["path": "/gql", "query": [:], "responses": saveResponses ?? [["status": 200, "body": savedCity]]],
             ["path": "/api/auth/sign_out", "query": [:], "responses": [["status": 204, "body": ""]]]
@@ -190,7 +194,13 @@ class RegistrationUITestCase: XCTestCase {
     fileprivate func fillRegistration(_ app: XCUIApplication, email: String = "neighbor@example.com") {
         app.textFields["Display name"].typeAfterFocusing("Our Neighbor")
         app.textFields["Email"].typeAfterFocusing(email)
-        app.secureTextFields["Password"].typeAfterFocusing("sample-password")
+        let password = app.secureTextFields["Password"]
+        password.tap()
+        // Wait for iOS to offer a generated password before typing the fixture password.
+        if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 5) {
+            app.buttons["Close"].tap()
+        }
+        password.typeAfterFocusing("sample-password")
         app.secureTextFields["Confirm password"].typeAfterFocusing("sample-password\n")
     }
 }

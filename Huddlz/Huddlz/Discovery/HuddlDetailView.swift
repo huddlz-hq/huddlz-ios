@@ -30,10 +30,10 @@ struct HuddlDetailView: View {
                                 .font(.system(.largeTitle, design: .rounded, weight: .bold))
                                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("page")).maxY } action: { titleBottom = $0 }
                         }
-                        if huddl.attributes.lifecycleState == "cancelled" {
+                        if huddl.attributes.status == "cancelled" {
                             notice("This huddl has been cancelled", symbol: "calendar.badge.exclamationmark",
                                    detail: huddl.attributes.cancellationReason)
-                        } else if huddl.attributes.lifecycleState == "completed" {
+                        } else if huddl.attributes.status == "completed" {
                             notice("This huddl has ended", symbol: "calendar.badge.checkmark", detail: nil)
                         }
                         whenAndWho(huddl)
@@ -64,7 +64,7 @@ struct HuddlDetailView: View {
                 } description: {
                     Text(errorMessage)
                 } actions: {
-                    Button("Try again") { reload = UUID() }.buttonStyle(.glassProminent)
+                    Button("Try again") { reload = UUID() }.primaryAction()
                 }
                 .padding(20)
             } else {
@@ -75,7 +75,7 @@ struct HuddlDetailView: View {
         // The RSVP stays in reach however far people read.
         .safeAreaBar(edge: .bottom) {
             if let huddl {
-                HuddlAttendanceView(id: id, lifecycleState: huddl.attributes.lifecycleState, endsAt: huddl.attributes.endsAt)
+                HuddlAttendanceView(id: id, lifecycleState: huddl.attributes.status, endsAt: huddl.attributes.endsAt)
                     .frame(maxWidth: 600)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)

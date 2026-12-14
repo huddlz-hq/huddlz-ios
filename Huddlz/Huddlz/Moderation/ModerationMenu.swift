@@ -123,7 +123,7 @@ private struct ReportView: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }
-                .buttonStyle(.glassProminent)
+                .primaryAction()
                 .disabled(!store.canReport(reason: reason, details: details))
                 if store.isReporting { ProgressView("Sending…") }
                 if let message = store.reportError { Text(message).foregroundStyle(.secondary) }

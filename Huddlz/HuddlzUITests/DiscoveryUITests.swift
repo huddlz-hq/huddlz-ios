@@ -93,27 +93,15 @@ final class DiscoveryPagingUITests: DiscoveryUITestCase {
                           ["status": 200, "body": page([hike]), "delaySeconds": 8]]
         ]])
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 5))
-        let region: CGRect
-        let clearedTitleRegion: CGRect?
-        let dragStartY: CGFloat
-        let dragEndY: CGFloat
+        // The first row moves down during refresh, leaving only the spinner in the center.
+        let firstRow: CGRect
         if #available(iOS 27, *) {
-            // On iOS 27 the wordmark and search field live in the navigation bar. Pull from the heading below
-            // the search field (above the horizontal filter bar). During refresh the heading shifts down,
-            // leaving its left side blank while the centered native spinner appears in the middle.
-            let heading = app.staticTexts["Find your people."].frame
-            region = CGRect(x: app.frame.midX - 22, y: heading.minY, width: 44, height: heading.height)
-            clearedTitleRegion = CGRect(x: heading.minX, y: heading.minY, width: 60, height: heading.height)
-            dragStartY = 0.23
-            dragEndY = 0.85
+            firstRow = app.staticTexts["Find your people."].frame
         } else {
-            let wordmark = app.staticTexts["huddlz"].frame
-            // This strip above the resting wordmark row is blank unless the native spinner appears.
-            region = CGRect(x: app.frame.midX - 22, y: wordmark.minY - 22, width: 44, height: 22)
-            clearedTitleRegion = nil
-            dragStartY = 0.12
-            dragEndY = 0.85
+            firstRow = app.searchFields.firstMatch.frame
         }
+        let region = CGRect(x: app.frame.midX - 22, y: firstRow.minY, width: 44, height: firstRow.height)
+        let clearedRowRegion = CGRect(x: firstRow.minX, y: firstRow.minY, width: 60, height: firstRow.height)
         let captured = Mutex<Data?>(nil)
         let captureFinished = expectation(description: "Capture native refresh feedback")
         // The drag waits for native animations to finish. Capture the screen during the request.
@@ -123,8 +111,8 @@ final class DiscoveryPagingUITests: DiscoveryUITestCase {
             captureFinished.fulfill()
         }
         let scroll = app.scrollViews.firstMatch
-        scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dragStartY))
-            .press(forDuration: 0.1, thenDragTo: scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dragEndY)))
+        scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.23))
+            .press(forDuration: 0.1, thenDragTo: scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
         wait(for: [captureFinished], timeout: 12)
         let data = captured.withLock { $0 }!
         let screenshot = UIImage(data: data)!
@@ -148,10 +136,8 @@ final class DiscoveryPagingUITests: DiscoveryUITestCase {
             }
             return brightness.max()! - brightness.min()!
         }
-        if let clearedTitleRegion {
-            XCTAssertLessThan(contrast(in: clearedTitleRegion), 30, "The heading must shift down while refreshing")
-        }
-        XCTAssertGreaterThan(contrast(in: region), 30, "The native spinner must be visible above the heading")
+        XCTAssertLessThan(contrast(in: clearedRowRegion), 30, "The first row must shift down while refreshing")
+        XCTAssertGreaterThan(contrast(in: region), 30, "The native spinner must be visible above the first row")
         XCTAssertTrue(app.buttons["huddl-hike"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.searchFields.firstMatch.exists)
     }
@@ -343,7 +329,7 @@ class DiscoveryUITestCase: XCTestCase {
           "title":"Coffee with neighbors","description":"Bring a mug and meet your neighbors.",
           "starts_at":"2026-09-10T13:00:00Z","ends_at":"2026-09-10T16:00:00Z",
           "time_zone":"America/New_York","event_type":"in_person",
-          "physical_location":"Juniper Café","thumbnail_url":null,"lifecycle_state":"published"
+          "physical_location":"Juniper Café","thumbnail_url":null,"status":"upcoming"
         }}
         """
     }

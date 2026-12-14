@@ -12,6 +12,7 @@ final class UITestHTTPService {
     private struct Route: Decodable {
         let path: String
         let query: [String: String]
+        let bodyFields: [String: String]?
         var responses: [Response]
     }
 
@@ -34,7 +35,12 @@ final class UITestHTTPService {
         let url = request.url!
         let parameters = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let index = routes.firstIndex { route in
-            route.path == url.path && route.query.allSatisfy { key, value in
+            if let fields = route.bodyFields {
+                guard let body = request.httpBody,
+                      let values = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                      fields.allSatisfy({ values[$0.key] as? String == $0.value }) else { return false }
+            }
+            return route.path == url.path && route.query.allSatisfy { key, value in
                 parameters.contains { parameter in
                     guard parameter.name == key else { return false }
                     if key == "search_latitude" || key == "search_longitude",

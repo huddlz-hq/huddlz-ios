@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct AccountView: View {
-    var onHomeLocationSaved: (DiscoveryPlace) -> Void = { _ in }
     @Environment(AccountStore.self) private var account
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -13,16 +12,15 @@ struct AccountView: View {
     @State private var isChoosingHome = false
     @State private var isDeletingAccount = false
     @State private var showsBlockedPeople = false
+    @State private var editName = false
+    @State private var editCity = false
     @FocusState private var focusedField: Field?
 
     private enum Field: Hashable { case email, password, visiblePassword }
 
     var body: some View {
-        if isChoosingHome {
-            SignupLocationView { place in
-                if let place { onHomeLocationSaved(place) }
-                dismiss()
-            }
+        if isChoosingHome, account.user != nil {
+            SignupLocationView { dismiss() }
         } else {
             accountContent
         }
@@ -30,7 +28,7 @@ struct AccountView: View {
 
     private var accountContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: account.user == nil ? 22 : 16) {
                 SheetHeader(title: title, subtitle: subtitle) {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
@@ -44,7 +42,15 @@ struct AccountView: View {
                 }
                 if let user = account.user {
                     identity(user)
-                    blockedPeopleRow
+                    VStack(spacing: 0) {
+                        accountRow("Home city", symbol: "mappin.and.ellipse", value: account.homeCity?.name) {
+                            editCity = true
+                        }
+                        Divider().padding(.horizontal, 16)
+                        accountRow("Blocked people", symbol: "hand.raised") { showsBlockedPeople = true }
+                    }
+                    .surfaceCard()
+                    .disabled(account.isBusy)
                     Button(role: .destructive) { Task { await account.signOut() } } label: {
                         Text("Sign out")
                             .font(.headline)
@@ -82,16 +88,29 @@ struct AccountView: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
             // The reset sheet stacks on this one; its fields must not be read (or tapped) through it.
-            .accessibilityHidden(isResettingPassword || isDeletingAccount || showsBlockedPeople)
+            .accessibilityHidden(isResettingPassword || isDeletingAccount || showsBlockedPeople || editCity || editName)
         }
         .scrollBounceBehavior(.basedOnSize)
         .presentationBackground(.regularMaterial)
-        .presentationDetents(dynamicTypeSize.isAccessibilitySize || isRegistering ? [.large] : [.height(account.user == nil ? 760 : 680), .large])
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize || isRegistering ? [.large] : [.height(account.user == nil ? 760 : 740), .large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(account.isBusy)
         .sheet(isPresented: $isResettingPassword) { PasswordResetView(email: $email) }
         .sheet(isPresented: $isDeletingAccount) { DeleteAccountView() }
         .sheet(isPresented: $showsBlockedPeople) { BlockedPeopleView() }
+        .sheet(isPresented: $editName) {
+            DisplayNameView(name: account.user?.displayName ?? "")
+        }
+        .sheet(isPresented: $editCity) {
+            SignupLocationView(editing: true) { editCity = false }
+        }
+        .onChange(of: account.user?.id) {
+            editName = false
+            editCity = false
+        }
+        .task(id: account.user?.id) {
+            if account.user != nil, account.homeCity == nil { _ = try? await account.searchDefaults() }
+        }
     }
 
     private var title: String {
@@ -147,7 +166,7 @@ struct AccountView: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.glassProminent)
+            .primaryAction()
             .disabled(!canSignIn)
             VStack(spacing: 0) {
                 Button {
@@ -185,26 +204,35 @@ struct AccountView: View {
 
     private func identity(_ user: AccountUser) -> some View {
         let name = user.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return HStack(spacing: 16) {
-            AccountAvatar(user: user, size: 64)
+        return HStack(spacing: 12) {
+            if !dynamicTypeSize.isAccessibilitySize { AccountAvatar(user: user, size: 54) }
             VStack(alignment: .leading, spacing: 4) {
                 if !name.isEmpty { Text(name).font(.title3.bold()) }
-                Text(user.email).foregroundStyle(.secondary)
+                Text(user.email).font(.subheadline).foregroundStyle(.secondary)
             }
             .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button { editName = true } label: {
+                Label("Edit display name", systemImage: "pencil")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 30, height: 32)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .disabled(account.isBusy)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .surfaceCard()
     }
 
-    private var blockedPeopleRow: some View {
-        Button { showsBlockedPeople = true } label: {
+    private func accountRow(_ title: String, symbol: String, value: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack {
-                Label("Blocked people", systemImage: "hand.raised")
+                Label(title, systemImage: symbol)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .layoutPriority(1)
                 Spacer(minLength: 8)
+                if let value { Text(value).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -216,8 +244,6 @@ struct AccountView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .surfaceCard()
-        .disabled(account.isBusy)
     }
 
     private var supportAndLegalLinks: some View {

@@ -6,8 +6,7 @@ struct RegistrationForm: View {
     let onSuccess: () -> Void
     let onSignIn: () -> Void
     @State private var displayName = ""
-    @State private var password = ""
-    @State private var confirmation = ""
+    @State private var passwords = RegistrationPasswords()
     @State private var legalAcceptance = false
     @FocusState private var focusedField: Field?
 
@@ -35,7 +34,7 @@ struct RegistrationForm: View {
                         .formFieldWell()
                 }
                 FormField("Password") {
-                    SecureField("Password", text: $password)
+                    SecureField("Password", text: $passwords.password)
                         .textContentType(.newPassword)
                         .focused($focusedField, equals: .password)
                         .submitLabel(.next)
@@ -43,12 +42,17 @@ struct RegistrationForm: View {
                         .formFieldWell()
                 }
                 FormField("Confirm password") {
-                    SecureField("Confirm password", text: $confirmation)
+                    SecureField("Confirm password", text: $passwords.confirmation)
                         .textContentType(.newPassword)
                         .focused($focusedField, equals: .confirmation)
                         .submitLabel(.done)
                         .onSubmit { focusedField = nil }
                         .formFieldWell()
+                }
+                if let feedback = passwords.feedback {
+                    Label(feedback, systemImage: "exclamationmark.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
             Toggle(isOn: $legalAcceptance) {
@@ -73,7 +77,7 @@ struct RegistrationForm: View {
                 .font(.headline)
                 .frame(maxWidth: .infinity, minHeight: 36)
             }
-            .buttonStyle(.glassProminent)
+            .primaryAction()
             .disabled(!canRegister)
             Button(action: onSignIn) {
                 Text("Back to sign in").sheetLink()
@@ -96,18 +100,18 @@ struct RegistrationForm: View {
 
     private var canRegister: Bool {
         !account.isBusy && legalAcceptance && !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty && !confirmation.isEmpty
+            && !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !passwords.confirmation.isEmpty && passwords.feedback == nil
     }
 
     private func register() {
         guard canRegister else { return }
         focusedField = nil
         Task {
-            await account.register(displayName: displayName, email: email, password: password,
-                                   confirmation: confirmation, legalAcceptance: legalAcceptance)
+            await account.register(displayName: displayName, email: email, password: passwords.password,
+                                   confirmation: passwords.confirmation, legalAcceptance: legalAcceptance)
             if account.user != nil {
-                password = ""
-                confirmation = ""
+                passwords = RegistrationPasswords()
                 onSuccess()
             }
         }

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Holds the signed-in member's groups; responses for a previous account never apply.
+/// A list shows either the member’s groups or the results of a public search.
 @MainActor
 @Observable
 final class GroupsStore {
@@ -13,6 +13,12 @@ final class GroupsStore {
     private(set) var isLoadingMore = false
     private(set) var moreFailed = false
     private var revision = UUID()
+
+    private let client: DiscoveryClient
+
+    init(client: DiscoveryClient = DiscoveryClient()) {
+        self.client = client
+    }
 
     func clear() {
         revision = UUID()
@@ -26,13 +32,21 @@ final class GroupsStore {
     }
 
     func load(account: AccountStore) async {
+        guard let userID = account.user?.id else { clear(); return }
+        await loadPage(userID: userID) { try await account.groups() }
+    }
+
+    func search(_ text: String) async {
+        await loadPage(userID: nil) { try await client.searchGroups(text) }
+    }
+
+    private func loadPage(userID: String?, fetch: () async throws -> GroupsPage) async {
         clear()
-        guard let userID = account.user?.id else { return }
         let request = revision
         isLoading = true
         defer { if request == revision { isLoading = false } }
         do {
-            let page = try await account.groups()
+            let page = try await fetch()
             guard request == revision, !Task.isCancelled else { return }
             groups = page.groups
             nextPage = page.next
@@ -53,11 +67,13 @@ final class GroupsStore {
         moreFailed = false
         defer { if request == revision { isLoadingMore = false } }
         do {
-            let page = try await account.groupsPage(at: next)
+            let page = try await loadedUserID == nil
+                ? client.publicGroupsPage(at: next)
+                : account.groupsPage(at: next)
             guard request == revision, !Task.isCancelled else { return }
-            let known = Set(groups.map(\.id))
-            groups += page.groups.filter { !known.contains($0.id) }
-            nextPage = page.next
+            var known = Set(groups.map(\.id))
+            groups += page.groups.filter { known.insert($0.id).inserted }
+            nextPage = page.next == next ? nil : page.next
         } catch is CancellationError {
             return
         } catch {

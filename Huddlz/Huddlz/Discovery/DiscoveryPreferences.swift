@@ -31,9 +31,13 @@ final class DiscoveryPreferences {
 
     func loadProfile(for account: AccountStore) async {
         guard !hasSelectedPlace else { return }
+        if let saved = account.savedCity {
+            query.place = saved
+            return
+        }
         let defaults = try? await account.searchDefaults()
         guard !hasSelectedPlace, !Task.isCancelled else { return }
-        query.place = defaults?.homeLocation?.place
+        query.place = account.savedCity ?? defaults?.homeLocation?.place
         if let defaults { query.distanceMiles = defaults.distanceMiles }
     }
 }

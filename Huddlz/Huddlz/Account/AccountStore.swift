@@ -6,15 +6,24 @@ import Observation
 @Observable
 final class AccountStore {
     private(set) var user: AccountUser? {
-        didSet { if oldValue?.id != user?.id { sessionRevision = UUID() } }
+        didSet {
+            if oldValue?.id != user?.id {
+                sessionRevision = UUID()
+                homeCity = nil
+                savedCity = nil
+            }
+        }
     }
     private var sessionRevision = UUID()
+    private(set) var homeCity: DiscoveryPlace?
+    private(set) var savedCity: DiscoveryPlace?
     private(set) var isBusy = false
     private(set) var message: String?
     private(set) var canRetrySession = false
     /// False until the saved session has been checked once, so the first search can wait to run as this person.
     private(set) var hasCheckedSession = false
     private(set) var attendanceRevision = UUID()
+    private(set) var membershipRevision = UUID()
     /// Changes whenever this person blocks or unblocks someone, so lists drop or restore their huddlz.
     private(set) var blockRevision = UUID()
     private let tokens: SessionTokenStore
@@ -83,10 +92,11 @@ final class AccountStore {
     }
 
     func searchDefaults() async throws -> ProfileSearchDefaults? {
-        guard let userID = user?.id, let token = try await tokens.load() else { return nil }
-        let defaults = try await client.searchDefaults(token: token, userID: userID)
-        guard user?.id == userID else { throw CancellationError() }
-        try Task.checkCancellation()
+        guard let userID = user?.id else { return nil }
+        let defaults = try await forCurrentUser { token in
+            try await client.searchDefaults(token: token, userID: userID)
+        }
+        if savedCity == nil { homeCity = defaults.homeLocation?.place }
         return defaults
     }
 
@@ -139,6 +149,22 @@ final class AccountStore {
 
     func agenda() async throws -> [AgendaEntry] {
         try await forCurrentUser { token in try await client.agenda(token: token) }
+    }
+
+    func membership(groupID: String) async throws -> GroupMembershipStore.State {
+        try await forCurrentUser { token in try await client.membership(groupID: groupID, token: token) }
+    }
+
+    func joinGroup(_ id: String) async throws {
+        try await forCurrentUser { token in try await client.joinGroup(id, token: token) }
+        membershipRevision = UUID()
+    }
+
+    func leaveGroup(_ id: String) async throws {
+        try await forCurrentUser { token in try await client.leaveGroup(id, token: token) }
+        membershipRevision = UUID()
+        // Leaving releases the member’s spots in members-only huddlz.
+        attendanceRevision = UUID()
     }
 
     func groups() async throws -> GroupsPage {
@@ -201,12 +227,26 @@ final class AccountStore {
         }
     }
 
+    func saveDisplayName(_ name: String) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isBusy, let current = user, !trimmed.isEmpty else { throw AccountError.unavailable }
+        isBusy = true
+        defer { isBusy = false }
+        let saved = try await forCurrentUser { token in
+            try await client.saveDisplayName(userID: current.id, token: token, name: trimmed)
+        }
+        user = AccountUser(id: current.id, email: current.email, displayName: saved, avatarUrl: current.avatarUrl)
+    }
+
     func saveHomeLocation(_ place: DiscoveryPlace) async throws {
         guard !isBusy, let user else { throw AccountError.unavailable }
         isBusy = true
         defer { isBusy = false }
-        guard let token = try await tokens.load() else { throw AccountError.unauthorized }
-        try await client.saveHomeLocation(userID: user.id, token: token, place: place)
+        try await forCurrentUser { token in
+            try await client.saveHomeLocation(userID: user.id, token: token, place: place)
+        }
+        savedCity = place
+        homeCity = place
     }
 
     func signOut() async {
@@ -312,5 +352,16 @@ final class AccountStore {
         } catch {
             message = "Couldn’t sign in. Check your connection and try again."
         }
+    }
+}
+
+struct RegistrationPasswords {
+    var password = ""
+    var confirmation = ""
+
+    var feedback: String? {
+        guard !confirmation.isEmpty else { return nil }
+        if password.count < 8 { return "Use at least 8 characters for your password." }
+        return password == confirmation ? nil : "The passwords don’t match."
     }
 }

@@ -320,7 +320,7 @@ enum HTTPFixture {
       "title":"Coffee with neighbors","description":"Bring a mug and meet your neighbors.",
       "starts_at":"2026-09-10T13:00:00Z","ends_at":"2026-09-10T16:00:00.000000Z",
       "time_zone":"America/New_York","event_type":"in_person",
-      "physical_location":"Juniper Café","thumbnail_url":null,"lifecycle_state":"published"
+      "physical_location":"Juniper Café","thumbnail_url":null,"status":"upcoming"
     }}
     """
     static let hike = """
@@ -328,7 +328,7 @@ enum HTTPFixture {
       "title":"Riverside hike","description":null,
       "starts_at":"2026-09-11T13:00:00Z","ends_at":"2026-09-11T15:00:00Z",
       "time_zone":"America/New_York","event_type":"in_person",
-      "physical_location":null,"thumbnail_url":null,"lifecycle_state":"published"
+      "physical_location":null,"thumbnail_url":null,"status":"upcoming"
     }}
     """
 

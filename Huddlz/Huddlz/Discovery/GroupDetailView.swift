@@ -6,6 +6,7 @@ struct GroupDetailView: View {
     @Environment(AccountStore.self) private var account
     @State private var store: GroupDetailStore
     @State private var reload = UUID()
+    @State private var signingIn = false
     @State private var moreRequest: UUID?
     @State private var titleBottom = CGFloat.infinity
     @State private var scrolled: CGFloat = 0
@@ -38,6 +39,8 @@ struct GroupDetailView: View {
                                 }
                             }
                         }
+                        GroupMembershipView(group: group, showAccount: $signingIn)
+                            .id(account.user?.id)
                         VStack(alignment: .leading, spacing: 8) {
                             Text("About this group").font(.title3.bold())
                             Text(group.attributes.description ?? "The group hasn’t added a description yet.")
@@ -86,7 +89,7 @@ struct GroupDetailView: View {
                 } description: {
                     Text(errorMessage)
                 } actions: {
-                    Button("Try again") { reload = UUID() }.buttonStyle(.glassProminent)
+                    Button("Try again") { reload = UUID() }.primaryAction()
                 }
                 .padding(20)
             } else {
@@ -112,9 +115,10 @@ struct GroupDetailView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: titleBottom < scrolled)
         .moderation(of: .group(id), isShown: group != nil)
+        .sheet(isPresented: $signingIn) { AccountView() }
         .task(id: reload) { await load() }
         // A block or unblock, or signing in or out, changes which huddlz this person sees here.
-        .onChange(of: Viewer(userID: account.user?.id, blocks: account.blockRevision)) {
+        .onChange(of: Viewer(userID: account.user?.id, blocks: account.blockRevision, memberships: account.membershipRevision)) {
             Task { await store.reloadHuddlz(token: await account.browsingToken()) }
         }
         .task(id: moreRequest) {
@@ -161,5 +165,6 @@ struct GroupDetailView: View {
     private struct Viewer: Equatable {
         let userID: String?
         let blocks: UUID
+        let memberships: UUID
     }
 }

@@ -43,9 +43,11 @@ struct HuddlAttendanceView: View {
                 Button { showsAccount = true } label: {
                     Text("Sign in to RSVP").frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .buttonStyle(.glassProminent)
+                .primaryAction()
             }
-            if let actionError = status.actionError { Text(actionError).font(.footnote).foregroundStyle(.secondary) }
+            if let actionError = status.actionError, !status.offersWaitlist || actionError != "This huddl is full" {
+                Text(actionError).font(.footnote).foregroundStyle(.secondary)
+            }
         }
         .sheet(isPresented: $showsAccount) { AccountView() }
         .task(id: RequestID(userID: account.user?.id, phase: scenePhase, retry: retry)) {
@@ -64,7 +66,7 @@ struct HuddlAttendanceView: View {
                 .foregroundStyle(HuddlStyle.accent)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(attendance.title).font(.headline)
+                Text(status.offersWaitlist ? "This huddl is full" : attendance.title).font(.headline)
                 if status.isChanging {
                     ProgressView("Updating RSVP…").font(.footnote).controlSize(.small)
                 } else if !acceptsChanges {
@@ -77,9 +79,11 @@ struct HuddlAttendanceView: View {
     @ViewBuilder private func action(for attendance: AttendanceState) -> some View {
         if acceptsChanges {
             if attendance == .none {
-                Button("RSVP") { change(.reserve) }
-                    .buttonStyle(.glassProminent)
-                    .disabled(status.isChanging)
+                Button(status.offersWaitlist ? "Join waitlist" : "RSVP") {
+                    change(status.offersWaitlist ? .waitlist : .reserve)
+                }
+                .primaryAction()
+                .disabled(status.isChanging)
             } else {
                 Button(attendance == .waitlisted ? "Leave waitlist" : "Cancel RSVP") { change(.cancel) }
                     .buttonStyle(.glass)

@@ -18,7 +18,7 @@ struct HuddlJoiningView: View {
                     Label("Join online", systemImage: "video")
                         .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .buttonStyle(.glassProminent)
+                .primaryAction()
             } else if let user = account.user, loadedUserID == user.id, failed {
                 Text("Couldn’t load joining details.").foregroundStyle(.secondary)
                 Button("Try loading joining details again") { retry = UUID() }

@@ -10,6 +10,14 @@ enum HuddlStyle {
     static let cardRadius: CGFloat = 20
 }
 
+extension View {
+    /// The accent switches from deep teal to bright cyan in dark mode.
+    func primaryAction() -> some View {
+        buttonStyle(.glassProminent)
+            .foregroundStyle(Color(uiColor: .systemBackground))
+    }
+}
+
 extension EventType {
     var tint: Color {
         switch self {

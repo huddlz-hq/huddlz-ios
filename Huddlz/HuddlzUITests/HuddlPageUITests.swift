@@ -24,7 +24,8 @@ final class HuddlPageUITests: XCTestCase {
         let app = openPicnic()
         app.buttons["Add to Calendar"].tap()
         let title = app.textFields.matching(NSPredicate(format: "value == %@", "Picnic in the park")).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        // The system editor can take more than ten seconds to start on a cold simulator.
+        XCTAssertTrue(title.waitForExistence(timeout: 30))
         // Leaving without saving asks to discard the filled-in event, then returns to the huddl.
         app.buttons["Cancel"].tap()
         app.buttons["Discard Changes"].tap()
@@ -66,7 +67,7 @@ final class HuddlPageUITests: XCTestCase {
 
     private var picnic: String {
         let text = String(decoding: try! JSONSerialization.data(withJSONObject: [about]), as: UTF8.self).dropFirst().dropLast()
-        return #"{"type":"huddl","id":"picnic","attributes":{"title":"Picnic in the park","description":\#(text),"starts_at":"2099-09-12T16:00:00Z","ends_at":"2099-09-12T19:00:00Z","time_zone":"America/Chicago","event_type":"virtual","lifecycle_state":"published"},"relationships":{"group":{"data":{"type":"group","id":"neighbors"}}}}"#
+        return #"{"type":"huddl","id":"picnic","attributes":{"title":"Picnic in the park","description":\#(text),"starts_at":"2099-09-12T16:00:00Z","ends_at":"2099-09-12T19:00:00Z","time_zone":"America/Chicago","event_type":"virtual","status":"upcoming"},"relationships":{"group":{"data":{"type":"group","id":"neighbors"}}}}"#
     }
 
     private var detail: String {

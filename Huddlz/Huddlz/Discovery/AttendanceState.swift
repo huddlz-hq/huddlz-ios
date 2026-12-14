@@ -23,6 +23,6 @@ enum AttendanceState: String, Decodable {
 /// RSVPs open only while a huddl is published and hasn't ended.
 enum RSVPWindow {
     static func isOpen(lifecycleState: String, endsAt: Date, now: Date = .now) -> Bool {
-        lifecycleState == "published" && endsAt > now
+        (lifecycleState == "upcoming" || lifecycleState == "in_progress") && endsAt > now
     }
 }

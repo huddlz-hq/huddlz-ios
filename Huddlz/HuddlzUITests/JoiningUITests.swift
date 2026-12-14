@@ -86,5 +86,5 @@ final class JoiningUITests: XCTestCase {
     private func route(_ path: String, query: [String: String] = [:], body: String) -> [String: Any] {
         ["path": path, "query": query, "responses": [["status": 200, "body": body]]]
     }
-    private let event = #"{"type":"huddl","id":"coffee","attributes":{"title":"Coffee with neighbors","description":"Bring a mug.","starts_at":"2026-09-10T13:00:00Z","ends_at":"2026-09-10T14:00:00Z","time_zone":"America/Chicago","event_type":"virtual","lifecycle_state":"published"}}"#
+    private let event = #"{"type":"huddl","id":"coffee","attributes":{"title":"Coffee with neighbors","description":"Bring a mug.","starts_at":"2026-09-10T13:00:00Z","ends_at":"2026-09-10T14:00:00Z","time_zone":"America/Chicago","event_type":"virtual","status":"upcoming"}}"#
 }

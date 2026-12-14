@@ -42,6 +42,40 @@ struct RegistrationBehaviorTests {
         #expect(account.message == nil)
     }
 
+    @Test("Registration shows how to fix the password before submitting and clears the hint after correction")
+    func correctingPasswordsClearsFeedback() {
+        var entry = RegistrationPasswords()
+        #expect(entry.feedback == nil)
+        entry.password = "short"
+        entry.confirmation = "sample-password"
+        #expect(entry.feedback == "Use at least 8 characters for your password.")
+        entry.password = "another-password"
+        #expect(entry.feedback == "The passwords don’t match.")
+        entry.password = "sample-password"
+        #expect(entry.feedback == nil)
+    }
+
+    @Test("A rejected confirmation tells people to match both passwords without showing server diagnostics")
+    func passwordMismatchExplainsHowToRetry() async {
+        let account = AccountStore(client: AccountClient { request in
+            HTTPFixture.response(request, body: #"{"errors":[{"field":"password_confirmation","message":"Bread Crumbs:\nInvalid value provided for password_confirmation: does not match."}]}"#, status: 422)
+        }, tokens: SessionTokenStore(service: "com.huddlz.tests.\(UUID())"))
+        await account.register(displayName: "Our Neighbor", email: "neighbor@example.com",
+                               password: "sample-password", confirmation: "different-password", legalAcceptance: true)
+        #expect(account.message == "The passwords don’t match. Enter the same password in both fields.")
+        #expect(account.user == nil)
+    }
+
+    @Test("A short password and a different confirmation get one safe explanation")
+    func passwordFeedbackDoesNotRepeatInput() async {
+        let account = AccountStore(client: AccountClient { request in
+            HTTPFixture.response(request, body: #"{"errors":[{"field":"password","message":"Invalid value provided for password: length must be greater than or equal to 8.\nshort"},{"field":"password_confirmation","message":"does not match"}]}"#, status: 422)
+        }, tokens: SessionTokenStore(service: "com.huddlz.tests.\(UUID())"))
+        await account.register(displayName: "Our Neighbor", email: "neighbor@example.com",
+                               password: "short", confirmation: "different-password", legalAcceptance: true)
+        #expect(account.message == "Enter the same password of at least 8 characters in both fields.")
+    }
+
     @Test("A rejected field explains what to correct, and the corrected details create the account")
     func rejectedFieldCanBeCorrected() async throws {
         let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")

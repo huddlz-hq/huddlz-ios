@@ -30,7 +30,8 @@ struct AgendaView: View {
             }
             .background { AmbientBackground() }
             .toolbar(horizontalSizeClass == .compact ? .hidden : .automatic, for: .navigationBar)
-            .navigationTitle("Agenda")
+            .navigationTitle(horizontalSizeClass == .compact ? "Agenda" : "")
+            .navigationBarTitleDisplayMode(.inline)
             // RSVP changes anywhere in the app bump the account's attendance revision.
             .task(id: RequestID(userID: account.user?.id, retry: retry, attendanceRevision: account.attendanceRevision)) {
                 await store.load(account: account)
@@ -67,7 +68,7 @@ struct AgendaView: View {
                 Text("Check your connection and try again.")
             } actions: {
                 Button("Try loading your agenda again") { retry = UUID() }
-                    .buttonStyle(.glassProminent)
+                    .primaryAction()
             }
         } else if store.loadedUserID != nil, store.days.isEmpty {
             ContentUnavailableView("Nothing on your agenda", systemImage: "calendar",

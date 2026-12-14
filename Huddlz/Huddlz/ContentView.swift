@@ -11,12 +11,10 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
+            Tab("Discover", systemImage: "magnifyingglass", value: .discover) { DiscoveryView() }
             Tab("Agenda", systemImage: "calendar", value: .agenda) { AgendaView() }
             Tab("Groups", systemImage: "person.2", value: .groups) { GroupsView() }
-            // The search role places Discover in its own circle beside the other tabs.
-            Tab("Discover", systemImage: "magnifyingglass", value: .discover, role: .search) { DiscoveryView() }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
         .tint(HuddlStyle.accent)
         .environment(account)
         .task { await account.restore() }

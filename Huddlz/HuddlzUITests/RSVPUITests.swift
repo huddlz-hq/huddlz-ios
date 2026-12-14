@@ -47,6 +47,19 @@ final class RSVPUITests: XCTestCase {
         signOut(app)
     }
 
+    func testJoinFullHuddlWaitlist() {
+        let app = makeApp(status: "none")
+        setRoutes(app, status: "none", rsvpResponses: [["status": 422, "body": #"{"errors":[{"detail":"This huddl is full"}]}"#]])
+        app.launchWithSavedSession()
+        openHuddl(app)
+        XCTAssertTrue(app.buttons["RSVP"].waitForExistence(timeout: 60))
+        app.buttons["RSVP"].tap()
+        XCTAssertTrue(app.buttons["Join waitlist"].waitForExistence(timeout: 10))
+        app.buttons["Join waitlist"].tap()
+        XCTAssertTrue(app.staticTexts["You’re on the waitlist"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Leave waitlist"].exists)
+    }
+
     private func linkResponse(_ value: String?) -> [String: Any] {
         let body: [String: Any] = ["data": ["id": "coffee", "attributes": ["visible_virtual_link": value as Any? ?? NSNull()]]]
         return ["status": 200, "body": String(decoding: try! JSONSerialization.data(withJSONObject: body), as: UTF8.self)]
@@ -64,8 +77,8 @@ final class RSVPUITests: XCTestCase {
         return app
     }
 
-    private func setRoutes(_ app: XCUIApplication, status: String, attendanceResponses: [[String: Any]]? = nil, rsvpResponses: [[String: Any]]? = nil, lifecycle: String = "published", year: String = "2099", joiningResponses: [[String: Any]]? = nil) {
-        let event = self.event.replacingOccurrences(of: "published", with: lifecycle).replacingOccurrences(of: "2099", with: year)
+    private func setRoutes(_ app: XCUIApplication, status: String, attendanceResponses: [[String: Any]]? = nil, rsvpResponses: [[String: Any]]? = nil, lifecycle: String = "upcoming", year: String = "2099", joiningResponses: [[String: Any]]? = nil) {
+        let event = self.event.replacingOccurrences(of: "upcoming", with: lifecycle).replacingOccurrences(of: "2099", with: year)
         let user = #"{"id":"neighbor","email":"neighbor@example.com","display_name":"Our Neighbor"}"#
         let routes: [[String: Any]] = [
             route("/api/auth/sign_in", body: "{\"token\":\"fixture-token\",\"user\":\(user)}"),
@@ -80,6 +93,7 @@ final class RSVPUITests: XCTestCase {
             ["path": "/api/json/huddlz/coffee", "query": ["fields[huddl]": "attendance_state"],
              "responses": attendanceResponses ?? [response(status)]],
             ["path": "/api/json/huddlz/coffee/rsvp", "query": [:], "responses": rsvpResponses ?? [response("confirmed")]],
+            ["path": "/api/json/huddlz/coffee/join_waitlist", "query": [:], "responses": [response("waitlisted")]],
             route("/api/json/huddlz/coffee/cancel_rsvp", body: "{\"data\":{\"id\":\"coffee\",\"attributes\":{\"attendance_state\":\"none\"}}}"),
             route("/api/json/huddlz/coffee", body: "{\"data\":\(event)}")
         ]
@@ -103,5 +117,5 @@ final class RSVPUITests: XCTestCase {
     private func route(_ path: String, query: [String: String] = [:], body: String) -> [String: Any] {
         ["path": path, "query": query, "responses": [["status": 200, "body": body]]]
     }
-    private let event = #"{"type":"huddl","id":"coffee","attributes":{"title":"Coffee with neighbors","description":"Bring a mug.","starts_at":"2099-09-10T13:00:00Z","ends_at":"2099-09-10T14:00:00Z","time_zone":"America/Chicago","event_type":"virtual","lifecycle_state":"published"}}"#
+    private let event = #"{"type":"huddl","id":"coffee","attributes":{"title":"Coffee with neighbors","description":"Bring a mug.","starts_at":"2099-09-10T13:00:00Z","ends_at":"2099-09-10T14:00:00Z","time_zone":"America/Chicago","event_type":"virtual","status":"upcoming"}}"#
 }

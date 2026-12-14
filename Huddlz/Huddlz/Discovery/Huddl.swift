@@ -28,7 +28,7 @@ struct Huddl: Identifiable, Decodable, Hashable, Sendable {
         let physicalLocation: String?
         let thumbnailUrl: String?
         let imageUrl: String?
-        let lifecycleState: String
+        let status: String
         let cancellationReason: String?
     }
 

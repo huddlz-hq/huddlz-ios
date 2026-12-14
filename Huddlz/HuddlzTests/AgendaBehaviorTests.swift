@@ -7,7 +7,7 @@ struct AgendaBehaviorTests {
     private static let session = #"{"token":"fixture-token","user":{"id":"neighbor","email":"neighbor@example.com"}}"#
 
     private static func huddl(_ id: String, starts: String, ends: String, zone: String, attendance: String) -> String {
-        #"{"type":"huddl","id":"\#(id)","attributes":{"title":"\#(id)","starts_at":"\#(starts)","ends_at":"\#(ends)","time_zone":"\#(zone)","event_type":"in_person","lifecycle_state":"published","attendance_state":"\#(attendance)"}}"#
+        #"{"type":"huddl","id":"\#(id)","attributes":{"title":"\#(id)","starts_at":"\#(starts)","ends_at":"\#(ends)","time_zone":"\#(zone)","event_type":"in_person","status":"upcoming","attendance_state":"\#(attendance)"}}"#
     }
 
     @Test("The agenda groups RSVPs by day in each huddl's time zone, soonest first, and drops rows without an RSVP")

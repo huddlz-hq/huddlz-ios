@@ -74,6 +74,52 @@ struct AccountClient {
         return session
     }
 
+    private func mutate<Input: Encodable, Output: Decodable>(
+        _ query: String, userID: String, token: String, input: Input
+    ) async throws -> Output {
+        var request = URLRequest(url: URL(string: "https://huddlz.com/gql")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONEncoder().encode(Mutation(query: query, variables: .init(id: userID, input: input)))
+        return try JSONDecoder().decode(Output.self, from: await send(request))
+    }
+
+    private struct Mutation<Input: Encodable>: Encodable {
+        struct Variables: Encodable { let id: String; let input: Input }
+        let query: String
+        let variables: Variables
+    }
+
+    func saveDisplayName(userID: String, token: String, name: String) async throws -> String {
+        struct Document: Decodable {
+            struct Payload: Decodable {
+                struct Update: Decodable {
+                    struct User: Decodable { let id: String; let displayName: String }
+                    let result: User?
+                    let errors: [Problem]
+                }
+                let updateDisplayName: Update?
+            }
+            struct Problem: Decodable {}
+            let data: Payload?
+            let errors: [Problem]?
+        }
+        let document: Document = try await mutate("""
+            mutation SaveDisplayName($id: ID!, $input: UpdateDisplayNameInput!) {
+              updateDisplayName(id: $id, input: $input) {
+                result { id displayName }
+                errors { __typename }
+              }
+            }
+            """, userID: userID, token: token, input: ["displayName": name])
+        guard document.errors?.isEmpty != false, let update = document.data?.updateDisplayName,
+              update.errors.isEmpty, let result = update.result, result.id == userID,
+              !result.displayName.isEmpty else { throw AccountError.unavailable }
+        return result.displayName
+    }
+
     func saveHomeLocation(userID: String, token: String, place: DiscoveryPlace) async throws {
         guard let timeZone = place.timeZone, TimeZone(identifier: timeZone) != nil else {
             throw AccountError.unavailable
@@ -84,8 +130,6 @@ struct AccountClient {
             let homeLongitude: Double
             let homeTimeZone: String
         }
-        struct Variables: Encodable { let id: String; let input: Input }
-        struct Mutation: Encodable { let query: String; let variables: Variables }
         struct Problem: Decodable {}
         struct Document: Decodable {
             struct Payload: Decodable {
@@ -99,13 +143,7 @@ struct AccountClient {
             let data: Payload?
             let errors: [Problem]?
         }
-        var request = URLRequest(url: URL(string: "https://huddlz.com/gql")!)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.httpBody = try JSONEncoder().encode(Mutation(
-            query: """
+        let document: Document = try await mutate("""
             mutation SaveHomeLocation($id: ID!, $input: UpdateHomeLocationInput!) {
               updateHomeLocation(id: $id, input: $input) {
                 result { id homeLocation }
@@ -113,9 +151,8 @@ struct AccountClient {
               }
             }
             """,
-            variables: Variables(id: userID, input: Input(homeLocation: place.name,
-                homeLatitude: place.latitude, homeLongitude: place.longitude, homeTimeZone: timeZone))))
-        let document = try JSONDecoder().decode(Document.self, from: await send(request))
+            userID: userID, token: token, input: Input(homeLocation: place.name,
+                homeLatitude: place.latitude, homeLongitude: place.longitude, homeTimeZone: timeZone))
         guard document.errors?.isEmpty != false,
               let update = document.data?.updateHomeLocation, update.errors.isEmpty,
               update.result?.id == userID, update.result?.homeLocation == place.name else {
@@ -299,6 +336,65 @@ struct AccountClient {
         return try JSONDecoder.huddlz.decode(Document.self, from: data).data.filter { $0.attendance != .none }
     }
 
+    func membership(groupID: String, token: String) async throws -> GroupMembershipStore.State {
+        struct Document: Decodable {
+            struct Row: Decodable {
+                struct Attributes: Decodable { let ownedByMe: Bool }
+                let id: String
+                let attributes: Attributes
+            }
+            let data: [Row]
+        }
+        var components = URLComponents(url: Self.groupsURL, resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "filter[id][eq]", value: groupID),
+                                 URLQueryItem(name: "fields[group]", value: "owned_by_me")]
+        var request = URLRequest(url: components.url!)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
+        let rows = try JSONDecoder.huddlz.decode(Document.self, from: await send(request)).data
+        guard let group = rows.first else { return .nonmember }
+        guard group.id == groupID else { throw AccountError.unavailable }
+        return group.attributes.ownedByMe ? .owner : .member
+    }
+
+    func joinGroup(_ id: String, token: String) async throws {
+        var request = URLRequest(url: URL(string: "https://huddlz.com/api/json/group_members/join")!)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "data": ["type": "group_member", "attributes": ["group_id": id]]
+        ])
+        _ = try await send(request)
+    }
+
+    func leaveGroup(_ id: String, token: String) async throws {
+        // The API omits group and user IDs on membership rows. Only one row belongs to both lists.
+        let base = URL(string: "https://huddlz.com/api/json/group_members")!
+        func memberships(at url: URL) async throws -> Set<String> {
+            struct Rows: Decodable {
+                struct Row: Decodable { let id: String }
+                let data: [Row]
+            }
+            var request = URLRequest(url: url)
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
+            return Set(try JSONDecoder().decode(Rows.self, from: await send(request)).data.map(\.id))
+        }
+        let mine = try await memberships(at: base.appending(component: "mine"))
+        let group = try await memberships(at: base.appending(component: "by_group")
+            .appending(queryItems: [URLQueryItem(name: "group_id", value: id)]))
+        let shared = mine.intersection(group)
+        guard shared.count == 1, let row = shared.first, !row.isEmpty else { throw AccountError.unavailable }
+        var request = URLRequest(url: base.appending(component: row))
+        request.httpMethod = "DELETE"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
+        _ = try await send(request)
+    }
+
     func groups(token: String) async throws -> GroupsPage {
         var components = URLComponents(url: Self.groupsURL, resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "page[limit]", value: "20")]
@@ -314,12 +410,7 @@ struct AccountClient {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let data = try await send(request)
-        struct Document: Decodable {
-            let data: [HostingGroup]
-            let links: Links?
-            struct Links: Decodable { let next: URL? }
-        }
-        let document = try JSONDecoder.huddlz.decode(Document.self, from: data)
+        let document = try JSONDecoder.huddlz.decode(GroupsDocument.self, from: data)
         return GroupsPage(groups: document.data, next: document.links?.next)
     }
 
@@ -485,10 +576,23 @@ struct AccountClient {
         case 401: throw AccountError.unauthorized
         case 422:
             struct ValidationErrors: Decodable {
-                struct Detail: Decodable { let message: String }
+                struct Detail: Decodable {
+                    let field: String?
+                    let message: String
+                }
                 let errors: [Detail]
             }
-            let messages = (try? JSONDecoder().decode(ValidationErrors.self, from: data))?.errors.map { $0.message.trimmingCharacters(in: .whitespacesAndNewlines) }
+            let errors = (try? JSONDecoder().decode(ValidationErrors.self, from: data))?.errors
+            // Password errors can include the submitted value. Never display them verbatim.
+            let fields = Set(errors?.compactMap(\.field) ?? [])
+            if fields.contains("password_confirmation") {
+                throw AccountError.invalidRegistration(fields.contains("password")
+                    ? "Enter the same password of at least 8 characters in both fields."
+                    : "The passwords don’t match. Enter the same password in both fields.")
+            }
+            let messages = fields.contains("password") ? nil : errors?.map {
+                $0.message.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             // The API currently sometimes returns multiline exception descriptions.
             // Keep those out of the UI while allowing concise validation messages.
             let readable = messages.flatMap { messages in
@@ -501,6 +605,12 @@ struct AccountClient {
         default: throw AccountError.unavailable
         }
     }
+}
+
+struct GroupsDocument: Decodable {
+    let data: [HostingGroup]
+    let links: Links?
+    struct Links: Decodable { let next: URL? }
 }
 
 struct GroupsPage {
@@ -525,6 +635,7 @@ final class AccountRedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked 
 
 enum RSVPAction: String {
     case reserve = "rsvp"
+    case waitlist = "join_waitlist"
     case cancel = "cancel_rsvp"
 }
 

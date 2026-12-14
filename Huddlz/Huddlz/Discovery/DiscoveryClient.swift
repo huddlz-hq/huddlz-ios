@@ -80,6 +80,22 @@ struct DiscoveryClient {
         return huddl
     }
 
+    func searchGroups(_ text: String) async throws -> GroupsPage {
+        var components = URLComponents(url: baseURL.appending(path: "api/json/groups/search"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "page[limit]", value: "20")]
+        let search = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !search.isEmpty { components.queryItems?.append(URLQueryItem(name: "search", value: search)) }
+        return try await publicGroupsPage(at: components.url!)
+    }
+
+    func publicGroupsPage(at url: URL) async throws -> GroupsPage {
+        guard url.scheme == baseURL.scheme, url.host == baseURL.host, url.port == baseURL.port,
+              url.path == baseURL.appending(path: "api/json/groups/search").path,
+              url.user == nil, url.password == nil else { throw DiscoveryError.invalidResponse }
+        let document: GroupsDocument = try await get(url, token: nil)
+        return GroupsPage(groups: document.data, next: document.links?.next)
+    }
+
     func group(id: String, token: String? = nil) async throws -> HostingGroup {
         let document: GroupDocument = try await get(baseURL.appending(path: "api/json/groups").appending(component: id), token: token)
         return document.data

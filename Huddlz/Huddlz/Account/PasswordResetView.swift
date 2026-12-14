@@ -38,7 +38,7 @@ struct PasswordResetView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 36)
                     }
-                    .buttonStyle(.glassProminent)
+                    .primaryAction()
                     .disabled(!canSend)
                     if reset.isSending { ProgressView("Sending…") }
                     if let errorMessage = reset.errorMessage { Text(errorMessage).foregroundStyle(.secondary) }

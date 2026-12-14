@@ -27,10 +27,7 @@ final class ModerationUITests: XCTestCase {
     func testReportingThenBlockingAGroupThatHasNoUpcomingHuddlz() {
         let app = makeApp()
         app.launchWithSavedSession()
-        XCTAssertTrue(app.tabBars.buttons["Agenda"].waitForExistence(timeout: 60))
-        // While Discover is selected the other tabs fold into one pill; Agenda opens them.
-        app.tabBars.buttons["Agenda"].tap()
-        XCTAssertTrue(app.tabBars.buttons["Groups"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Groups"].waitForExistence(timeout: 60))
         app.tabBars.buttons["Groups"].tap()
         XCTAssertTrue(app.buttons["group-neighbors"].waitForExistence(timeout: 10))
         app.buttons["group-neighbors"].tap()
@@ -54,7 +51,7 @@ final class ModerationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Group owner blocked"].waitForExistence(timeout: 10))
         app.buttons["OK"].tap()
         // Blocking leaves the group page for the list the person came from.
-        XCTAssertTrue(app.staticTexts["Your groups"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["group-neighbors"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["No upcoming huddlz"].waitForNonExistence(timeout: 5))
     }
 
@@ -151,6 +148,6 @@ final class ModerationUITests: XCTestCase {
         ["path": path, "query": query, "responses": [["status": 200, "body": body]]]
     }
 
-    private let event = #"{"type":"huddl","id":"coffee","attributes":{"title":"Coffee with neighbors","description":"Bring a mug.","starts_at":"2099-09-10T13:00:00Z","ends_at":"2099-09-10T14:00:00Z","time_zone":"America/Chicago","event_type":"in_person","lifecycle_state":"published"}}"#
+    private let event = #"{"type":"huddl","id":"coffee","attributes":{"title":"Coffee with neighbors","description":"Bring a mug.","starts_at":"2099-09-10T13:00:00Z","ends_at":"2099-09-10T14:00:00Z","time_zone":"America/Chicago","event_type":"in_person","status":"upcoming"}}"#
     private let group = #"{"type":"group","id":"neighbors","attributes":{"name":"Juniper Neighbors","description":"Neighbors who love getting outside.","location":"Austin, TX"}}"#
 }

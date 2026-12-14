@@ -16,7 +16,7 @@ struct SignInPrompt: View {
             Button(action: signIn) {
                 Text("Sign in").frame(minWidth: 240)
             }
-            .buttonStyle(.glassProminent)
+            .primaryAction()
             .controlSize(.large)
         }
     }

@@ -157,6 +157,35 @@ struct RSVPBehaviorTests {
         #expect(!rsvp.isChanging)
     }
 
+    @Test("A full huddl offers a separate waitlist choice and keeps it available after a network failure")
+    func joinWaitlist() async {
+        let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")
+        defer { Task { try? await tokens.clear() } }
+        var retry = false
+        let account = AccountStore(client: AccountClient { request in
+            switch request.url?.path {
+            case "/api/json/huddlz/coffee": return HTTPFixture.response(request, body: Self.attendance("none"))
+            case "/api/json/huddlz/coffee/rsvp":
+                return HTTPFixture.response(request, body: #"{"errors":[{"detail":"This huddl is full"}]}"#, status: 422)
+            case "/api/json/huddlz/coffee/join_waitlist":
+                guard retry else { retry = true; throw URLError(.notConnectedToInternet) }
+                return HTTPFixture.response(request, body: Self.attendance("waitlisted"))
+            default: return HTTPFixture.response(request, body: Self.session)
+            }
+        }, tokens: tokens)
+        await account.signIn(email: "neighbor@example.com", password: "sample-password")
+        let store = HuddlAttendanceStore()
+        await store.load(huddlID: "coffee", account: account)
+        await store.change(huddlID: "coffee", action: .reserve, account: account)
+        #expect(store.offersWaitlist)
+        #expect(store.attendance == AttendanceState.none)
+        await store.change(huddlID: "coffee", action: .waitlist, account: account)
+        #expect(store.offersWaitlist && store.actionError != nil)
+        await store.change(huddlID: "coffee", action: .waitlist, account: account)
+        #expect(store.attendance == .waitlisted)
+        #expect(!store.offersWaitlist && store.actionError == nil)
+    }
+
     @Test("A waitlisted person can leave the waitlist")
     func leaveWaitlist() async {
         let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")
@@ -178,8 +207,9 @@ struct RSVPBehaviorTests {
     }
 
     @Test("RSVPs are open only for published huddlz that haven't ended", arguments: [
-        ("published", 3600.0, true),
-        ("published", -3600.0, false),
+        ("upcoming", 3600.0, true),
+        ("in_progress", 3600.0, true),
+        ("upcoming", -3600.0, false),
         ("cancelled", 3600.0, false),
         ("completed", 3600.0, false),
         ("draft", 3600.0, false)

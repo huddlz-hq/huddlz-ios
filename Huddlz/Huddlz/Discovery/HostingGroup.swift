@@ -8,6 +8,7 @@ struct HostingGroup: Decodable, Identifiable {
         let name: String
         let description: String?
         let location: String?
+        let isPublic: Bool?
         let imageUrl: String?
     }
 

@@ -7,6 +7,28 @@ struct AccountBehaviorTests {
     private static let user = #"{"id":"neighbor","email":"neighbor@example.com","display_name":"Our Neighbor"}"#
     private static let session = "{\"token\":\"fixture-token\",\"user\":\(user)}"
 
+    @Test("A rejected name leaves the profile intact and a corrected name appears in Account")
+    func editDisplayName() async throws {
+        let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")
+        defer { Task { try? await tokens.clear() } }
+        let account = AccountStore(client: AccountClient { request in
+            if request.url?.path == "/api/auth/sign_in" { return HTTPFixture.response(request, body: Self.session) }
+            guard request.url?.path == "/gql", request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture-token",
+                  let body = try JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any],
+                  let variables = body["variables"] as? [String: Any], variables["id"] as? String == "neighbor",
+                  let input = variables["input"] as? [String: String], input["displayName"] == "Nia" else {
+                return HTTPFixture.response(request, body: #"{"data":{"updateDisplayName":{"errors":[{"message":"Choose a different name."}],"result":null}}}"#)
+            }
+            return HTTPFixture.response(request, body: #"{"data":{"updateDisplayName":{"errors":[],"result":{"id":"neighbor","displayName":"Nia"}}}}"#)
+        }, tokens: tokens)
+        await account.signIn(email: "neighbor@example.com", password: "sample-password")
+        await #expect(throws: (any Error).self) { try await account.saveDisplayName("nia@example.com") }
+        #expect(account.user?.displayName == "Our Neighbor")
+        try await account.saveDisplayName(" Nia ")
+        #expect(account.user?.displayName == "Nia")
+        #expect(account.user?.email == "neighbor@example.com")
+    }
+
     @Test("Reset requests submit only the entered email to Huddlz")
     func resetRequestSubmitsEmail() async throws {
         var submitted = false

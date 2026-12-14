@@ -10,7 +10,8 @@ struct SignupLocationView: View {
     @State private var isChoosingCity = false
     @State private var isSaving = false
     @State private var saveFailed = false
-    let onFinish: (DiscoveryPlace?) -> Void
+    var editing = false
+    let onFinish: () -> Void
 
     var body: some View {
         ScrollView {
@@ -19,11 +20,14 @@ struct SignupLocationView: View {
                     .font(.largeTitle)
                     .foregroundStyle(HuddlStyle.accent)
                     .accessibilityHidden(true)
-                Text("Where should we find huddlz?")
+                Text(editing ? "Home city" : "Where should we find huddlz?")
                     .font(.largeTitle.bold())
                     .accessibilityAddTraits(.isHeader)
-                Text("Choose a home city to find huddlz nearby. You can also set this anytime on huddlz.com.")
+                Text(editing ? "We’ll use this city for nearby huddlz unless you choose another location in Discover." : "Choose a city to find huddlz nearby. You can change it anytime in Account.")
                     .foregroundStyle(.secondary)
+                if editing, selectedCity == nil, let city = account.homeCity {
+                    Label(city.name, systemImage: "house").font(.headline)
+                }
                 if let selectedCity {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Your home city").font(.subheadline).foregroundStyle(.secondary)
@@ -45,7 +49,7 @@ struct SignupLocationView: View {
                             defer { isSaving = false }
                             do {
                                 try await account.saveHomeLocation(selectedCity)
-                                onFinish(selectedCity)
+                                onFinish()
                             } catch {
                                 saveFailed = true
                             }
@@ -55,7 +59,7 @@ struct SignupLocationView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 36)
                     }
-                    .buttonStyle(.glassProminent)
+                    .primaryAction()
                 }
                 Button {
                     cancelLookup()
@@ -84,11 +88,13 @@ struct SignupLocationView: View {
                     Text(message).foregroundStyle(.secondary)
                 }
                 if isSaving { ProgressView("Saving your city…") }
-                Button { cancelLookup(); onFinish(nil) } label: {
-                    Text("Not now").sheetLink()
+                Button { cancelLookup(); onFinish() } label: {
+                    Text(editing ? "Cancel" : "Not now").sheetLink()
                 }
             }
             .padding(24)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
             .disabled(isSaving)
         }
         .presentationBackground(.regularMaterial)

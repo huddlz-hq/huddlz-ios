@@ -1,6 +1,5 @@
 import XCTest
 
-/// The tab bar holds Agenda and Groups; Discover is the search tab.
 @MainActor
 final class TabsUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -8,20 +7,21 @@ final class TabsUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    func testLaunchingShowsDiscoverWithItsSearchFieldAndACollapsedTabPill() {
+    func testDiscoverKeepsSearchAboveTheFeedAndAllThreeTabsInReach() {
         let app = launch()
         XCTAssertTrue(app.staticTexts["Find your people."].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.searchFields["Search huddlz"].exists)
+        let typeFilter = app.buttons["Event type: All types"]
+        XCTAssertTrue(typeFilter.isHittable)
+        XCTAssertLessThanOrEqual(typeFilter.frame.maxX, app.frame.maxX)
         XCTAssertTrue(app.tabBars.buttons["Agenda"].exists)
-        if #available(iOS 27, *) {
-            // iOS 27 keeps every tab in the pill and puts Discover's search field in the navigation bar.
-            XCTAssertTrue(app.navigationBars.searchFields["Search huddlz"].exists)
-            XCTAssertTrue(app.tabBars.buttons["Groups"].exists)
-        } else {
-            // The search tab is selected: its field is expanded and the other tabs fold into one pill.
-            XCTAssertFalse(app.tabBars.buttons["Groups"].exists)
-        }
+        let search = app.searchFields["Search huddlz"]
+        XCTAssertTrue(search.isHittable)
+        XCTAssertLessThanOrEqual(search.frame.maxY, app.staticTexts["Find your people."].frame.minY)
+        XCTAssertTrue(app.tabBars.buttons["Groups"].isHittable)
+        XCTAssertTrue(app.tabBars.buttons["Discover"].isSelected)
+        app.tabBars.buttons["Groups"].tap()
+        XCTAssertTrue(app.staticTexts["Sign in to see your groups"].waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Agenda"].tap()
         XCTAssertTrue(app.staticTexts["Sign in to see your agenda"].waitForExistence(timeout: 5))
@@ -83,7 +83,7 @@ final class TabsUITests: XCTestCase {
           "title":"Coffee with neighbors","description":"Bring a mug and meet your neighbors.",
           "starts_at":"2026-09-10T13:00:00Z","ends_at":"2026-09-10T16:00:00Z",
           "time_zone":"America/New_York","event_type":"in_person",
-          "physical_location":"Juniper Café","thumbnail_url":null,"lifecycle_state":"published"
+          "physical_location":"Juniper Café","thumbnail_url":null,"status":"upcoming"
         }}
         """
     }
