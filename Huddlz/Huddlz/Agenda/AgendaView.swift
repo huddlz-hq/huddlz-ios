@@ -27,6 +27,7 @@ struct AgendaView: View {
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
             }
+            .scrollEdgeEffectStyle(.hard, for: .bottom)
             .background { AmbientBackground() }
             .toolbar(horizontalSizeClass == .compact ? .hidden : .automatic, for: .navigationBar)
             .navigationTitle(horizontalSizeClass == .compact ? "Agenda" : "")

@@ -33,7 +33,6 @@ struct PageHeader: View {
 struct SearchField: View {
     let prompt: String
     @Binding var text: String
-    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 9) {
@@ -42,11 +41,9 @@ struct SearchField: View {
                 .textFieldStyle(.plain)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .focused($focused)
                 .submitLabel(.search)
-                .onSubmit { focused = false }
             if !text.isEmpty {
-                Button { text = ""; focused = true } label: {
+                Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)

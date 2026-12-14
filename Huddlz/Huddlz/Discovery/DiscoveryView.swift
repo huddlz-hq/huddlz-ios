@@ -53,6 +53,7 @@ struct DiscoveryView: View {
             .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
         }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .background { AmbientBackground() }
         .background { SearchBadgeLoader(store: badges, visibility: visibility, refresh: badgeRefresh) }
         .background { DiscoveryPaginationLoader(store: store, visibility: visibility) }

@@ -100,6 +100,7 @@ struct GroupDetailView: View {
             }
         }
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in scrolled = offset }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .background { AmbientBackground() }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
