@@ -152,7 +152,7 @@ jobs:
       # One journey each for launching, signing in, finding a huddl, RSVPing,
       # and creating an account.
       CORE_JOURNEYS: >-
-        TabsUITests/testLaunchingShowsDiscoverWithItsSearchFieldAndACollapsedTabPill
+        TabsUITests/testDiscoverKeepsSearchAboveTheFeedAndAllThreeTabsInReach
         AccountUITests/testSigningInReturnsToBrowsingAndShowsTheAccount
         DiscoveryUITests/testSearchingAndOpeningACardShowsCurrentDetailsWithoutSignIn
         RSVPUITests/testRSVPAndCancellationUpdateYourAttendance
