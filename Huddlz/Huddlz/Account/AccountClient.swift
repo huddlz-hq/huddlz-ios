@@ -15,9 +15,14 @@ struct AccountSession: Decodable {
 }
 
 struct AccountClient {
+    private let baseURL: URL
     private let fetch: (URLRequest) async throws -> (Data, URLResponse)
 
-    init(fetch: ((URLRequest) async throws -> (Data, URLResponse))? = nil) {
+    init(
+        baseURL: URL = ServerConfiguration.baseURL,
+        fetch: ((URLRequest) async throws -> (Data, URLResponse))? = nil
+    ) {
+        self.baseURL = baseURL
         if let fetch {
             self.fetch = fetch
         } else {
@@ -37,7 +42,7 @@ struct AccountClient {
 
     func signIn(email: String, password: String) async throws -> AccountSession {
         struct Credentials: Encodable { let email: String; let password: String }
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/auth/sign_in")!)
+        var request = URLRequest(url: baseURL.appending(path: "api/auth/sign_in"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -58,7 +63,7 @@ struct AccountClient {
             let password_confirmation: String
             let legal_acceptance: Bool
         }
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/auth/register")!)
+        var request = URLRequest(url: baseURL.appending(path: "api/auth/register"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -77,7 +82,7 @@ struct AccountClient {
     private func mutate<Input: Encodable, Output: Decodable>(
         _ query: String, userID: String, token: String, input: Input
     ) async throws -> Output {
-        var request = URLRequest(url: URL(string: "https://huddlz.com/gql")!)
+        var request = URLRequest(url: baseURL.appending(path: "gql"))
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -162,7 +167,7 @@ struct AccountClient {
 
     func requestPasswordReset(email: String) async throws {
         struct ResetRequest: Encodable { let email: String }
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/auth/password_reset")!)
+        var request = URLRequest(url: baseURL.appending(path: "api/auth/password_reset"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -172,7 +177,7 @@ struct AccountClient {
 
     func currentUser(token: String) async throws -> AccountUser {
         struct Document: Decodable { let user: AccountUser }
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/auth/me")!)
+        var request = URLRequest(url: baseURL.appending(path: "api/auth/me"))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let data = try await send(request)
@@ -186,7 +191,7 @@ struct AccountClient {
             let id: String
             let searchDefaults: ProfileSearchDefaults
         }
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/json/profile")!)
+        var request = URLRequest(url: baseURL.appending(path: "api/json/profile"))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let data = try await send(request)
@@ -206,7 +211,7 @@ struct AccountClient {
             }
             let data: Resource
         }
-        var components = URLComponents(url: URL(string: "https://huddlz.com/api/json/huddlz")!.appending(component: huddlID), resolvingAgainstBaseURL: false)!
+        var components = URLComponents(url: baseURL.appending(path: "api/json/huddlz").appending(component: huddlID), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "fields[huddl]", value: "attendance_state")]
         var request = URLRequest(url: components.url!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -227,7 +232,7 @@ struct AccountClient {
             }
             let data: Resource
         }
-        var components = URLComponents(url: URL(string: "https://huddlz.com/api/json/huddlz")!
+        var components = URLComponents(url: baseURL.appending(path: "api/json/huddlz")
             .appending(component: huddlID).appending(component: action.rawValue), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "fields[huddl]", value: "attendance_state")]
         var request = URLRequest(url: components.url!)
@@ -276,7 +281,7 @@ struct AccountClient {
             }
             let data: Resource
         }
-        var components = URLComponents(url: URL(string: "https://huddlz.com/api/json/huddlz")!.appending(component: huddlID), resolvingAgainstBaseURL: false)!
+        var components = URLComponents(url: baseURL.appending(path: "api/json/huddlz").appending(component: huddlID), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "fields[huddl]", value: "visible_virtual_link")]
         var request = URLRequest(url: components.url!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -306,7 +311,7 @@ struct AccountClient {
         let ids = huddlIDs.sorted()
         for start in stride(from: 0, to: ids.count, by: 20) {
             let batch = ids[start..<min(start + 20, ids.count)]
-            var components = URLComponents(string: "https://huddlz.com/api/json/huddlz")!
+            var components = URLComponents(url: baseURL.appending(path: "api/json/huddlz"), resolvingAgainstBaseURL: false)!
             components.queryItems = [URLQueryItem(name: "fields[huddl]", value: "attendance_state"),
                                      URLQueryItem(name: "date_filter", value: "all"),
                                      URLQueryItem(name: "page[limit]", value: "20")]
@@ -326,7 +331,7 @@ struct AccountClient {
 
     /// Upcoming huddlz the member is going to or waitlisted for, soonest first.
     func agenda(token: String) async throws -> [AgendaEntry] {
-        var components = URLComponents(string: "https://huddlz.com/api/json/huddlz/upcoming")!
+        var components = URLComponents(url: baseURL.appending(path: "api/json/huddlz/upcoming"), resolvingAgainstBaseURL: false)!
         components.queryItems = ["confirmed", "waitlisted"].map { URLQueryItem(name: "filter[attendance_state][in][]", value: $0) }
         var request = URLRequest(url: components.url!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -345,7 +350,7 @@ struct AccountClient {
             }
             let data: [Row]
         }
-        var components = URLComponents(url: Self.groupsURL, resolvingAgainstBaseURL: false)!
+        var components = URLComponents(url: groupsURL, resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "filter[id][eq]", value: groupID),
                                  URLQueryItem(name: "fields[group]", value: "owned_by_me")]
         var request = URLRequest(url: components.url!)
@@ -358,7 +363,7 @@ struct AccountClient {
     }
 
     func joinGroup(_ id: String, token: String) async throws {
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/json/group_members/join")!)
+        var request = URLRequest(url: baseURL.appending(path: "api/json/group_members/join"))
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
@@ -371,7 +376,7 @@ struct AccountClient {
 
     func leaveGroup(_ id: String, token: String) async throws {
         // The API omits group and user IDs on membership rows. Only one row belongs to both lists.
-        let base = URL(string: "https://huddlz.com/api/json/group_members")!
+        let base = baseURL.appending(path: "api/json/group_members")
         func memberships(at url: URL) async throws -> Set<String> {
             struct Rows: Decodable {
                 struct Row: Decodable { let id: String }
@@ -396,14 +401,14 @@ struct AccountClient {
     }
 
     func groups(token: String) async throws -> GroupsPage {
-        var components = URLComponents(url: Self.groupsURL, resolvingAgainstBaseURL: false)!
+        var components = URLComponents(url: groupsURL, resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "page[limit]", value: "20")]
         return try await groupsPage(at: components.url!, token: token)
     }
 
     /// Follows only the API's own next link for the member's groups, never another route or host.
     func groupsPage(at url: URL, token: String) async throws -> GroupsPage {
-        let base = Self.groupsURL
+        let base = groupsURL
         guard url.scheme == base.scheme, url.host == base.host, url.port == base.port,
               url.path == base.path, url.user == nil, url.password == nil else { throw AccountError.unavailable }
         var request = URLRequest(url: url)
@@ -414,7 +419,7 @@ struct AccountClient {
         return GroupsPage(groups: document.data, next: document.links?.next)
     }
 
-    private static let groupsURL = URL(string: "https://huddlz.com/api/json/groups/mine")!
+    private var groupsURL: URL { baseURL.appending(path: "api/json/groups/mine") }
 
     /// Whether the signed-in person organized this huddl or owns this group; nobody reports or blocks themselves.
     func isOwn(_ subject: ModerationSubject, token: String) async throws -> Bool {
@@ -431,7 +436,7 @@ struct AccountClient {
         case .huddl: (collection, type, field) = ("huddlz", "huddl", "organized_by_me")
         case .group: (collection, type, field) = ("groups", "group", "owned_by_me")
         }
-        var components = URLComponents(url: URL(string: "https://huddlz.com/api/json")!
+        var components = URLComponents(url: baseURL.appending(path: "api/json")
             .appending(component: collection).appending(component: subject.id), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "fields[\(type)]", value: field)]
         var request = URLRequest(url: components.url!)
@@ -466,7 +471,7 @@ struct AccountClient {
 
     /// The people this person has blocked, most recent first.
     func blockedPeople(token: String) async throws -> [BlockedPerson] {
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/json/blocks")!)
+        var request = URLRequest(url: baseURL.appending(path: "api/json/blocks"))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
         struct Document: Decodable {
@@ -485,7 +490,7 @@ struct AccountClient {
     }
 
     func unblock(_ person: BlockedPerson, token: String) async throws {
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/json/blocks")!.appending(component: person.id))
+        var request = URLRequest(url: baseURL.appending(path: "api/json/blocks").appending(component: person.id))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
@@ -501,7 +506,7 @@ struct AccountClient {
 
     /// Sends a report or block and turns a refusal into words the person can act on.
     private func moderate(path: String, body: [String: Any], token: String, refused: String) async throws {
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/json")!.appending(path: path))
+        var request = URLRequest(url: baseURL.appending(path: "api/json").appending(path: path))
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
@@ -530,7 +535,7 @@ struct AccountClient {
     }
 
     func signOut(token: String) async throws {
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/auth/sign_out")!)
+        var request = URLRequest(url: baseURL.appending(path: "api/auth/sign_out"))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         _ = try await send(request)
@@ -539,7 +544,7 @@ struct AccountClient {
     /// Deletes the signed-in account after the server checks the password.
     func deleteAccount(token: String, password: String) async throws {
         struct Confirmation: Encodable { let password: String }
-        var request = URLRequest(url: URL(string: "https://huddlz.com/api/auth/account")!)
+        var request = URLRequest(url: baseURL.appending(path: "api/auth/account"))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

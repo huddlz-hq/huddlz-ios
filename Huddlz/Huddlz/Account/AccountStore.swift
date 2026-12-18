@@ -40,6 +40,9 @@ final class AccountStore {
             self.tokens = tokens
         } else {
             var service = "com.huddlz.Huddlz.session"
+            if ServerConfiguration.baseURL != ServerConfiguration.productionURL {
+                service += "." + ServerConfiguration.baseURL.absoluteString
+            }
             #if DEBUG
             if ProcessInfo.processInfo.environment["HUDDLZ_UI_HTTP_SCRIPT"] != nil
                 || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
