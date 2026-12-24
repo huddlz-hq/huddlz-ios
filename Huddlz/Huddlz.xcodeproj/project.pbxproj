@@ -24,6 +24,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		B71B01AB304E183D009352CC /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		752ABBF8304E183D009352CC /* Huddlz.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Huddlz.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		752ABC05304E183E009352CC /* HuddlzTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HuddlzTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		752ABC0F304E183E009352CC /* HuddlzUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HuddlzUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -75,6 +76,7 @@
 		752ABBEF304E183D009352CC = {
 			isa = PBXGroup;
 			children = (
+				B71B01AB304E183D009352CC /* Debug.xcconfig */,
 				752ABBFA304E183D009352CC /* Huddlz */,
 				752ABC08304E183E009352CC /* HuddlzTests */,
 				752ABC12304E183E009352CC /* HuddlzUITests */,
@@ -390,6 +392,7 @@
 		};
 		752ABC1A304E183E009352CC /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = B71B01AB304E183D009352CC /* Debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -397,6 +400,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Use your location to find huddlz nearby when you choose Use current location.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -430,6 +434,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				HUDDLZ_API_BASE_URL = "https://huddlz.com";
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Use your location to find huddlz nearby when you choose Use current location.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

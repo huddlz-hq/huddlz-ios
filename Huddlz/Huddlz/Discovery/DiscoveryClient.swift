@@ -17,7 +17,7 @@ struct DiscoveryClient {
     private let fetch: (URLRequest) async throws -> (Data, URLResponse)
 
     init(
-        baseURL: URL = URL(string: "https://huddlz.com")!,
+        baseURL: URL = ServerConfiguration.baseURL,
         fetch: ((URLRequest) async throws -> (Data, URLResponse))? = nil
     ) {
         self.baseURL = baseURL
