@@ -1,0 +1,3 @@
+// The empty expansion keeps Xcode from treating the two slashes as a comment.
+HUDDLZ_API_BASE_URL = https:/$()/huddlz.com
+#include? "Local.xcconfig"

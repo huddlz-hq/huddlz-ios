@@ -5,6 +5,12 @@ actor SessionTokenStore {
     private let service: String
     init(service: String) { self.service = service }
 
+    nonisolated func forServer(_ baseURL: URL) -> SessionTokenStore {
+        // Keep the original Keychain entry for people already signed in to production.
+        guard baseURL != ServerConfiguration.productionURL else { return self }
+        return SessionTokenStore(service: service + "." + baseURL.absoluteString)
+    }
+
     private var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,

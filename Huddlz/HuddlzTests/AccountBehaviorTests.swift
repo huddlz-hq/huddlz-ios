@@ -7,6 +7,32 @@ struct AccountBehaviorTests {
     private static let user = #"{"id":"neighbor","email":"neighbor@example.com","display_name":"Our Neighbor"}"#
     private static let session = "{\"token\":\"fixture-token\",\"user\":\(user)}"
 
+    @Test("Switching servers keeps the saved login on the server where the person signed in")
+    func savedSessionBelongsToItsServer() async {
+        let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")
+        defer { Task { try? await tokens.clear() } }
+        let original = AccountClient { request in
+            let body = request.url?.path == "/api/auth/sign_in" ? Self.session : "{\"user\":\(Self.user)}"
+            return HTTPFixture.response(request, body: body)
+        }
+        let account = AccountStore(client: original, tokens: tokens)
+        await account.signIn(email: "neighbor@example.com", password: "sample-password")
+        #expect(account.user?.id == "neighbor")
+
+        let other = AccountClient(baseURL: URL(string: "https://staging.example.com")!) { request in
+            Issue.record("The other server received a request to restore the original login")
+            return HTTPFixture.response(request, body: "{}", status: 401)
+        }
+        let switched = AccountStore(client: other, tokens: tokens)
+        await switched.restore()
+        #expect(switched.user == nil)
+        #expect(switched.message == nil)
+
+        let reopened = AccountStore(client: original, tokens: tokens)
+        await reopened.restore()
+        #expect(reopened.user?.id == "neighbor")
+    }
+
     @Test("A rejected name leaves the profile intact and a corrected name appears in Account")
     func editDisplayName() async throws {
         let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")

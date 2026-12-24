@@ -11,3 +11,4 @@ xcuserdata/
 *.p12
 *.mobileprovision
 .build/
+/Huddlz/Local.xcconfig

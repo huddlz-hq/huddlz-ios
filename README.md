@@ -16,6 +16,18 @@ Native iOS app built with Swift and SwiftUI. Public discovery connects to huddlz
 3. Press Command-R to build and run.
 4. Press Command-U to run tests.
 
+## Use another API server in Debug
+
+Debug and Release default to `https://huddlz.com`. To use a different server in Debug, create `Huddlz/Local.xcconfig` beside `Debug.xcconfig` and rebuild. Git ignores this file. For example, to reach a server running on your Mac from the iOS Simulator, use
+
+```xcconfig
+HUDDLZ_API_BASE_URL = http:/$()/localhost:4000
+```
+
+Keep the `$()` between the slashes. Xcode treats `//` as a comment. On a physical device, use an HTTPS address the device can reach. Sign in separately on each server. Remove the override and rebuild to return to production and its saved session.
+
+Release builds and fixture tests ignore the local override. Share and legal links still open huddlz.com.
+
 ## Physical device setup
 
 Add your Apple account in Xcode Settings, then select your development team under the app target's Signing & Capabilities tab. Automatic signing is enabled. Use the same team for test targets when testing on a physical device.

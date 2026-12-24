@@ -35,19 +35,20 @@ final class AccountStore {
     #endif
 
     init(client: AccountClient? = nil, tokens: SessionTokenStore? = nil) {
-        self.client = client ?? AccountClient()
+        let client = client ?? AccountClient()
+        self.client = client
+        let storage: SessionTokenStore
         if let tokens {
-            self.tokens = tokens
+            storage = tokens
         } else {
             var service = "com.huddlz.Huddlz.session"
             #if DEBUG
-            if ProcessInfo.processInfo.environment["HUDDLZ_UI_HTTP_SCRIPT"] != nil
-                || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            if ServerConfiguration.usesTestFixtures {
                 let id = ProcessInfo.processInfo.environment["HUDDLZ_UI_SESSION_ID"] ?? UUID().uuidString
                 service += ".tests." + id
             }
             #endif
-            self.tokens = SessionTokenStore(service: service)
+            storage = SessionTokenStore(service: service)
             #if DEBUG
             let environment = ProcessInfo.processInfo.environment
             if environment["HUDDLZ_UI_HTTP_SCRIPT"] != nil, environment["HUDDLZ_UI_SESSION_ID"] != nil {
@@ -55,6 +56,7 @@ final class AccountStore {
             }
             #endif
         }
+        self.tokens = storage.forServer(client.baseURL)
     }
 
     func restore() async {
