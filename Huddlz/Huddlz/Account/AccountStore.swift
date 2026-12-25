@@ -133,6 +133,7 @@ final class AccountStore {
             isBusy = true
             defer { isBusy = false }
             user = nil
+            canRetrySession = false
             try? await tokens.clear()
             throw RSVPError(message: "Your session expired. Please sign in again.")
         } catch {
@@ -315,6 +316,7 @@ final class AccountStore {
             return error.message
         } catch AccountError.unauthorized {
             user = nil
+            canRetrySession = false
             try? await tokens.clear()
             message = "Your session has expired. Sign in again to delete your account."
             return nil

@@ -128,12 +128,45 @@ struct NotificationsBehaviorTests {
         #expect(!phone.isRegistered)
     }
 
+    @Test("Turning notifications off while iOS is still answering leaves them off")
+    func turnOffWhileAsking() async {
+        let phone = Phone()
+        let app = await App(phone)
+        phone.holdsAnswer = true
+        let turningOn = Task { await app.turnOn() }
+        while phone.heldAnswer == nil { await Task.yield() }
+
+        await app.notifications.turnOff(account: app.account)
+        phone.releaseAnswer()
+        await turningOn.value
+        #expect(app.notifications.status == .off)
+        #expect(!phone.isRegistered)
+        #expect(app.server.registrations.isEmpty)
+    }
+
+    @Test("A token Apple sends unasked changes nothing, and turning notifications off still stops them")
+    func unaskedToken() async {
+        let phone = Phone()
+        let app = await App(phone)
+        app.notifications.received(deviceToken: Data([0xaa]))
+        await app.settle()
+        #expect(app.server.registrations.isEmpty)
+
+        await app.turnOn()
+        #expect(app.notifications.status == .on)
+        await app.notifications.turnOff(account: app.account)
+        #expect(!phone.isRegistered)
+        #expect(app.server.phoneOwner == nil)
+    }
+
     @Test("A new token from Apple counts as on only once the server has it")
     func newToken() async {
-        let app = await App(Phone())
+        let phone = Phone()
+        let app = await App(phone)
         await app.turnOn()
 
         app.server.registrationStatus = 503
+        phone.token = Data([0xaa])
         app.notifications.received(deviceToken: Data([0xaa]))
         await app.settle()
         #expect(app.notifications.status == .failed)
@@ -253,6 +286,47 @@ struct NotificationsBehaviorTests {
         await reopened.signIn()
         await reopened.settle()
         #expect(reopened.notifications.status == .off)
+        #expect(!phone.isRegistered)
+    }
+
+    @Test("A phone that could not be handed to the next person does not go back to the last one")
+    func failedHandover() async {
+        let phone = Phone()
+        let app = await App(phone)
+        await app.turnOn()
+
+        app.server.sessionStatus = 503
+        let reopened = await App(phone, server: app.server, defaults: app.defaults, tokens: app.tokens, signsIn: false)
+        await reopened.account.restore()
+        app.server.person = "visitor"
+        app.server.registrationStatus = 503
+        await reopened.signIn()
+        await reopened.turnOn()
+        #expect(reopened.notifications.status == .failed)
+        #expect(app.server.phoneOwner == "neighbor")
+        #expect(!phone.isRegistered)
+
+        app.server.registrationStatus = 201
+        reopened.notifications.refresh()
+        await reopened.settle()
+        #expect(reopened.notifications.status == .on)
+        #expect(phone.isRegistered)
+        #expect(app.server.phoneOwner == "visitor")
+    }
+
+    @Test("A session found to have ended after a failed check stops notifications")
+    func sessionEndsAfterFailedCheck() async {
+        let phone = Phone()
+        let app = await App(phone)
+        await app.turnOn()
+        app.server.sessionStatus = 503
+        await app.account.restore()
+        await app.settle()
+        #expect(phone.isRegistered)
+
+        await #expect(throws: RSVPError.self) { try await app.account.changeAttendance(huddlID: "coffee", action: .reserve) }
+        await app.settle()
+        #expect(app.account.user == nil)
         #expect(!phone.isRegistered)
     }
 
@@ -392,6 +466,8 @@ private final class Phone: PushSystem {
     let answer: PushPermission
     var token: Data? = Data([0x00, 0xff, 0x1a])
     weak var notifications: PushNotificationStore?
+    var holdsAnswer = false
+    private(set) var heldAnswer: CheckedContinuation<Void, Never>?
     private(set) var timesAsked = 0
     private(set) var isRegistered = false
 
@@ -399,7 +475,14 @@ private final class Phone: PushSystem {
 
     func permission() async -> PushPermission { current }
 
+    func releaseAnswer() {
+        holdsAnswer = false
+        heldAnswer?.resume()
+        heldAnswer = nil
+    }
+
     func requestPermission() async {
+        if holdsAnswer { await withCheckedContinuation { heldAnswer = $0 } }
         guard case .undecided = current else { return }
         timesAsked += 1
         current = answer
@@ -444,6 +527,8 @@ private final class Server {
             return HTTPFixture.response(request, body: "{\"token\":\"fixture-token\",\"user\":\(user)}")
         case "GET /api/auth/me":
             return HTTPFixture.response(request, body: "{\"user\":\(user)}", status: sessionStatus)
+        case "PATCH /api/json/huddlz/coffee/rsvp":
+            return HTTPFixture.response(request, body: "{}", status: 401)
         case "DELETE /api/auth/sign_out":
             return HTTPFixture.response(request, body: "", status: 204)
         case "POST /api/json/push_devices":

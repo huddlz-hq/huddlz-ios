@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 
@@ -38,6 +39,8 @@ final class PushNotificationStore {
     private var isAsking = false
     /// The token the server has confirmed since launch.
     private var confirmedToken: String?
+    /// The `change` whose registration failed, so that only a later one tries again.
+    private var failedChange: UUID?
     private var removal: Task<Void, Never>?
     private let system: any PushSystem
     private let defaults: UserDefaults
@@ -50,12 +53,15 @@ final class PushNotificationStore {
     // MARK: Turning on and off
 
     func turnOn(account: AccountStore) async {
-        guard let userID = account.user?.id, !isAsking else { return }
-        isAsking = true
+        guard let userID = account.user?.id else { return }
+        // Before asking, so that turning off while iOS is still answering has the last word.
+        setWanted(true, by: userID)
         status = .turningOn
+        guard !isAsking else { return }
+        isAsking = true
         await system.requestPermission()
         isAsking = false
-        setWanted(true, by: userID)
+        refresh()
     }
 
     /// Takes effect on this phone at once, even offline: iOS stops showing notifications,
@@ -104,10 +110,15 @@ final class PushNotificationStore {
     }
 
     private func register(_ userID: String, account: AccountStore) async {
+        let attempt = change
+        if failedChange == attempt {
+            status = .failed
+            return
+        }
         // A phone the server already knows keeps its notifications while this launch confirms it,
         // unless Apple has given it a new token: the one the server has may no longer reach it.
         let isKnown = phoneID(of: userID) != nil
-            && (deviceToken == nil || deviceToken == defaults.string(forKey: Key.registeredToken))
+            && (deviceToken == nil || deviceToken.map(fingerprint) == defaults.string(forKey: Key.registeredToken))
         status = isKnown ? .on : .turningOn
         guard let deviceToken else {
             defaults.set(userID, forKey: Key.registeredUser)
@@ -121,7 +132,7 @@ final class PushNotificationStore {
         do {
             let phoneID = try await account.registerPhone(deviceToken: deviceToken)
             defaults.set(phoneID, forKey: Key.phoneID)
-            defaults.set(deviceToken, forKey: Key.registeredToken)
+            defaults.set(fingerprint(deviceToken), forKey: Key.registeredToken)
             confirmedToken = deviceToken
             status = .on
         } catch is CancellationError {
@@ -132,13 +143,23 @@ final class PushNotificationStore {
         } catch {
             // URLSession reports a cancelled request as an error of its own.
             guard !Task.isCancelled, !isKnown else { return }
+            // The server may still have this phone down as someone else’s, so nothing may arrive until it is theirs.
+            disconnect()
+            failedChange = attempt
             status = .failed
         }
+    }
+
+    /// Tells one token from another without keeping the token itself.
+    private func fingerprint(_ deviceToken: String) -> String {
+        Data(SHA256.hash(data: Data(deviceToken.utf8))).base64EncodedString()
     }
 
     // MARK: From iOS
 
     func received(deviceToken: Data) {
+        // iOS can send one nobody asked for, or one asked for just before notifications were turned off.
+        guard registeredUser != nil else { return }
         self.deviceToken = deviceToken.map { String(format: "%02x", $0) }.joined()
     }
 
