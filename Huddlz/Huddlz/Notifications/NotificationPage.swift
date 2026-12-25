@@ -13,7 +13,8 @@ nonisolated enum NotificationPage: Hashable, Sendable {
         } else if let id = payload["group_id"] as? String, !id.isEmpty {
             self = .group(id)
         } else if let url = (payload["url"] as? String).flatMap(URL.init(string:)),
-                  url.scheme == website.scheme, url.host() == website.host(), url.port == website.port {
+                  url.scheme == website.scheme, url.host() == website.host(), url.port == website.port,
+                  url.user == nil, url.password == nil {
             // Only huddlz itself: a notification must not be able to open any other site.
             self = .website(url)
         } else {

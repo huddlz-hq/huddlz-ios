@@ -100,7 +100,7 @@ final class PushNotificationStore {
             return
         }
         let permission = await system.permission()
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, isWanted(by: userID) else { return }
         switch permission {
         // Their choice came along from another phone, where iOS had asked. Here they turn it on themselves.
         case .undecided: status = .off
@@ -128,9 +128,11 @@ final class PushNotificationStore {
         if confirmedToken == deviceToken { return }
         // Turned off and straight on again: the removal must not land after the new registration.
         await removal?.value
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, self.deviceToken == deviceToken else { return }
         do {
             let phoneID = try await account.registerPhone(deviceToken: deviceToken)
+            // Turned off while the server was answering. Were the answer kept, turning on again would skip the server.
+            guard self.deviceToken == deviceToken else { return }
             defaults.set(phoneID, forKey: Key.phoneID)
             defaults.set(fingerprint(deviceToken), forKey: Key.registeredToken)
             confirmedToken = deviceToken
@@ -142,7 +144,7 @@ final class PushNotificationStore {
             return
         } catch {
             // URLSession reports a cancelled request as an error of its own.
-            guard !Task.isCancelled, !isKnown else { return }
+            guard !Task.isCancelled, !isKnown, self.deviceToken == deviceToken else { return }
             // The server may still have this phone down as someone else’s, so nothing may arrive until it is theirs.
             disconnect()
             failedChange = attempt

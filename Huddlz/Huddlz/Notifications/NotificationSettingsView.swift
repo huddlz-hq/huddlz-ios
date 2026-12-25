@@ -35,7 +35,10 @@ struct NotificationSettingsView: View {
         .background(HuddlStyle.background)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .task(id: Request(userID: account.user?.id, retry: retry)) { await store.load(account: account) }
+        .task(id: Request(userID: account.user?.id, isOn: notifications.status == .on, retry: retry)) {
+            // The choices show only while notifications are on, so a failure from before that would be old news.
+            if notifications.status == .on { await store.load(account: account) }
+        }
         .onChange(of: account.user == nil) { _, signedOut in if signedOut { dismiss() } }
         .closesForNotification()
     }
@@ -125,6 +128,7 @@ struct NotificationSettingsView: View {
 
     private struct Request: Equatable {
         let userID: String?
+        let isOn: Bool
         let retry: UUID
     }
 }

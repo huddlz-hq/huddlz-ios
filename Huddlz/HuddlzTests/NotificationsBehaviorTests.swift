@@ -144,6 +144,46 @@ struct NotificationsBehaviorTests {
         #expect(app.server.registrations.isEmpty)
     }
 
+    @Test("Turning notifications off just as the server answers leaves them off, and they can be turned on again")
+    func turnOffAsServerAnswers() async {
+        let phone = Phone()
+        let app = await App(phone)
+        app.server.holdsRegistrations = true
+        await app.notifications.turnOn(account: app.account)
+        await app.notifications.sync(account: app.account)
+        let registering = Task { await app.notifications.sync(account: app.account) }
+        while app.server.heldRegistrations.isEmpty { await Task.yield() }
+
+        await app.notifications.turnOff(account: app.account)
+        app.server.releaseRegistrations()
+        await registering.value
+        #expect(app.notifications.status == .off)
+        await app.settle()
+        #expect(!phone.isRegistered)
+
+        await app.turnOn()
+        #expect(app.notifications.status == .on)
+        #expect(phone.isRegistered)
+        #expect(app.server.registrations.count == 2)
+    }
+
+    @Test("Turning notifications off while iOS is saying whether it allows them leaves them off")
+    func turnOffWhileChecking() async {
+        let phone = Phone(answer: .allowed)
+        let app = await App(phone)
+        await app.notifications.turnOn(account: app.account)
+        phone.holdsAnswer = true
+        let checking = Task { await app.notifications.sync(account: app.account) }
+        while phone.heldAnswer == nil { await Task.yield() }
+
+        await app.notifications.turnOff(account: app.account)
+        phone.releaseAnswer()
+        await checking.value
+        await app.settle()
+        #expect(app.notifications.status == .off)
+        #expect(!phone.isRegistered)
+    }
+
     @Test("A token Apple sends unasked changes nothing, and turning notifications off still stops them")
     func unaskedToken() async {
         let phone = Phone()
@@ -362,7 +402,8 @@ struct NotificationsBehaviorTests {
     }
 
     @Test("A notification never opens another website", arguments: [
-        "https://example.com/", "http://huddlz.com/", "https://huddlz.com.example.com/", "https://huddlz.com:8443/", "tel:5550100"
+        "https://example.com/", "http://huddlz.com/", "https://huddlz.com.example.com/", "https://huddlz.com:8443/",
+        "https://example.com@huddlz.com/", "https://:example@huddlz.com/", "tel:5550100"
     ])
     func otherWebsites(url: String) {
         #expect(NotificationPage(payload: ["url": url], website: ServerConfiguration.productionURL) == nil)
@@ -473,7 +514,10 @@ private final class Phone: PushSystem {
 
     init(answer: PushPermission = .allowed) { self.answer = answer }
 
-    func permission() async -> PushPermission { current }
+    func permission() async -> PushPermission {
+        if holdsAnswer { await withCheckedContinuation { heldAnswer = $0 } }
+        return current
+    }
 
     func releaseAnswer() {
         holdsAnswer = false
@@ -505,11 +549,19 @@ private final class Server {
     var kindsStatus = 200
     var holdsRemovals = false
     var stallsRegistrations = false
+    var holdsRegistrations = false
     private(set) var phoneOwner: String?
     private(set) var registrations: [[String: String]] = []
     private(set) var savedKinds: [[String: Bool]] = []
     private(set) var log: [String] = []
     private(set) var heldRemovals: [CheckedContinuation<Void, Never>] = []
+    private(set) var heldRegistrations: [CheckedContinuation<Void, Never>] = []
+
+    func releaseRegistrations() {
+        holdsRegistrations = false
+        heldRegistrations.forEach { $0.resume() }
+        heldRegistrations = []
+    }
 
     func releaseRemovals() {
         holdsRemovals = false
@@ -536,6 +588,7 @@ private final class Server {
                 // As URLSession reports a request whose task was cancelled.
                 do { try await Task.sleep(for: .seconds(60)) } catch { throw URLError(.cancelled) }
             }
+            if holdsRegistrations { await withCheckedContinuation { heldRegistrations.append($0) } }
             if registrationStatus == 201 {
                 registrations.append(data?["attributes"] as? [String: String] ?? [:])
                 phoneOwner = person
