@@ -32,6 +32,8 @@ Release builds and fixture tests ignore the local override. Share and legal link
 
 Add your Apple account in Xcode Settings, then select your development team under the app target's Signing & Capabilities tab. Automatic signing is enabled. Use the same team for test targets when testing on a physical device.
 
+The app uses the Push Notifications capability, set in `Huddlz/Huddlz.entitlements`. Your team needs a paid Apple Developer membership and an app identifier with that capability turned on; automatic signing can add it.
+
 The initial bundle identifier is `com.huddlz.Huddlz`. Confirm the organization's identifier before registering the app for distribution.
 
 ## Layout
@@ -99,6 +101,30 @@ The authenticated `GET /api/json/profile` endpoint supplies the current home cit
 
 The registration API still returns internal multiline exception descriptions for some validation failures (verified with an empty, rejected request on September 8, 2026). The app uses its own wording for password errors and displays concise API messages for other fields. Internal errors get a plain fallback message. Validation rules and confirmation email delivery remain backend responsibilities. Live checks did not create an account or send email.
 
+## Notifications
+
+Signed-in people turn notifications on under Notifications in the account sheet. iOS asks for permission at that point and not before. “Allow notifications” covers one person on one phone: signing out stops notifications there, signing back in brings them back, and someone else who signs in chooses for themselves. If iOS does not allow notifications for the app, the sheet says so and links to Settings; the person’s choice stands, and they can still turn it off.
+
+Once notifications are on, the sheet lists each kind with its own switch, and below them the kinds that are always sent. The server supplies both lists, so a new kind needs no app update. These switches are saved to the account and apply on every phone. They are separate from the email choices on huddlz.com.
+
+Tapping a notification opens the huddl or group it is about, over Agenda. A link to any other huddlz.com page opens in the browser, and a link to another website is ignored.
+
+- `POST /api/json/push_devices` registers the phone with its Apple device token. The app sends it again on each launch, and `DELETE /api/json/push_devices/{id}` removes it.
+- `GET` and `PATCH /api/json/push_settings` read and change the switches.
+
+Turning notifications off works offline: the app unregisters with Apple first, then tells the server. The backend sends through Apple with its own key; no push credentials belong in this repository. These routes come from [backend #798](https://github.com/huddlz-hq/huddlz/pull/798), which must deploy before this ships.
+
+A Debug build registers with Apple’s sandbox and a Release build with production, which TestFlight and the App Store use. To try real notifications on your own phone from Xcode, run a Debug build.
+
+To see a notification without that key, turn notifications on in a simulator and send one with `xcrun simctl push <device> com.huddlz.Huddlz payload.json`:
+
+```json
+{
+  "aps": { "alert": { "title": "Starts in 1 hour", "body": "Trail run" }, "sound": "default" },
+  "huddl_id": "<huddl id>"
+}
+```
+
 ## Reporting and blocking
 
 The huddl page and the group page each have a More menu in the navigation bar. On a huddl it offers “Report organizer” and “Block organizer”; on a group, “Report group” and “Block group owner”, so a group with no upcoming huddlz can still be reported or blocked. Signed-out visitors see “Sign in to report or block”, which opens the account sheet in place. The menu appears once the page loads and stays hidden on a huddl the person organizes or a group they own. If that ownership check fails, the menu stays and the server refuses a report or block of yourself.
@@ -151,6 +177,8 @@ Host behavior tests open a card through the real request, decoding, and UI. They
 Attendance behavior tests cover confirmed, waitlisted, and absent RSVPs after sign-in and relaunch, refresh after a background change, retry while preserving public details, and no status claim while signed out. Native Keychain storage and real decoding remain in the path. Held HTTP responses cover sign-out races; malformed or mismatched responses must report errors instead of an absent RSVP. Separate read-only checks on September 9, 2026 verified the deployed schema and anonymous `attendance_state` response. Authenticated behavior uses fixtures; no real RSVP was read or changed.
 
 Moderation tests drive `ModerationStore`, `BlockedPeopleStore`, `DiscoveryStore`, and `GroupDetailStore` with a real signed-in `AccountStore`. For both huddlz and groups they cover what a report and a block send, refusals and their reasons, retry, a second tap while a block is on its way, expired sessions, the ownership check, listing and unblocking, and blocked organizers leaving search and group pages. UI journeys block an organizer from a huddl, report then block a group with no upcoming huddlz, unblock from the account sheet, and sign in from the menu as a visitor. Every response is a fixture; no real report or block was sent.
+
+Notification tests drive `PushNotificationStore` and `NotificationKindsStore` with a real signed-in `AccountStore`; only HTTP responses and iOS’s own notification system are replaced. They cover turning on and off, restarts, refused permission, failed registration, signing out, a second person on the same phone, a new device token, tapped links, and saving each kind. A UI journey answers the real system prompt, changes a kind, and turns notifications off. No test contacts Apple.
 
 Search-badge tests cover going, waitlisted, and unmarked cards, foreground and pull-to-refresh updates, sign-out, stale-response rejection, failed refresh recovery, and bounded batch requests. HTTP fixtures preserve repeated query parameters for ID arrays. Separate read-only checks on September 9, 2026 verified that the deployed sparse search endpoint accepts the ID-array filter; no real RSVP was read or changed.
 

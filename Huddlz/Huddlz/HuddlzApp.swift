@@ -9,9 +9,12 @@ import SwiftUI
 
 @main
 struct HuddlzApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: NotificationsAppDelegate
+
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environment(delegate.notifications)
         }
     }
 }

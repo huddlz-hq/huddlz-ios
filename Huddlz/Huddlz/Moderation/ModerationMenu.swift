@@ -33,7 +33,7 @@ private struct ModerationMenu: ViewModifier {
             }
             .task(id: account.user?.id) { await store.checkOwnership(account: account) }
             .sheet(isPresented: $showsAccount) { AccountView() }
-            .sheet(isPresented: $showsReport) { ReportView(store: store) }
+            .sheet(isPresented: $showsReport) { ReportView(store: store).closesForNotification() }
             .alert(store.notice.map(subject.title(of:)) ?? "",
                    isPresented: Binding(get: { store.notice != nil }, set: { if !$0 { store.clearNotice() } }),
                    presenting: store.notice) { notice in

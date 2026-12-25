@@ -23,6 +23,9 @@ final class AccountStore {
     private(set) var canRetrySession = false
     /// False until the saved session has been checked once, so the first search can wait to run as this person.
     private(set) var hasCheckedSession = false
+    /// Nobody is signed in, as opposed to a session that is still being checked or could not be.
+    var isSignedOut: Bool { user == nil && hasCheckedSession && !canRetrySession && !isRestoring }
+    private var isRestoring = false
     let searchBadges = SearchBadgeStore()
     private(set) var attendanceRevision = UUID()
     private(set) var membershipRevision = UUID()
@@ -62,10 +65,12 @@ final class AccountStore {
     func restore() async {
         guard !isBusy else { return }
         isBusy = true
+        isRestoring = true
         canRetrySession = false
         message = nil
         defer {
             isBusy = false
+            isRestoring = false
             hasCheckedSession = true
         }
         do {
@@ -128,6 +133,7 @@ final class AccountStore {
             isBusy = true
             defer { isBusy = false }
             user = nil
+            canRetrySession = false
             try? await tokens.clear()
             throw RSVPError(message: "Your session expired. Please sign in again.")
         } catch {
@@ -210,6 +216,22 @@ final class AccountStore {
         blockRevision = UUID()
     }
 
+    func registerPhone(deviceToken: String) async throws -> String {
+        try await forCurrentUser { token in try await client.registerPhone(deviceToken: deviceToken, token: token) }
+    }
+
+    func removePhone(_ id: String) async throws {
+        try await forCurrentUser { token in try await client.removePhone(id, token: token) }
+    }
+
+    func notificationKinds() async throws -> NotificationKinds {
+        try await forCurrentUser { token in try await client.notificationKinds(token: token) }
+    }
+
+    func setNotificationKind(_ key: String, enabled: Bool) async throws {
+        try await forCurrentUser { token in try await client.setNotificationKind(key, enabled: enabled, token: token) }
+    }
+
     /// Runs an authenticated request and discards its result if the account changed meanwhile.
     private func forCurrentUser<Value>(_ request: (String) async throws -> Value) async throws -> Value {
         let session = sessionRevision
@@ -254,7 +276,8 @@ final class AccountStore {
         homeCity = place
     }
 
-    func signOut() async {
+    /// Signs out. The phone, if it gets notifications, is removed first, while the session can still do it.
+    func signOut(phoneID: String? = nil) async {
         guard !isBusy else { return }
         isBusy = true
         message = nil
@@ -265,6 +288,7 @@ final class AccountStore {
             user = nil
             canRetrySession = false
             if let token {
+                if let phoneID { try? await client.removePhone(phoneID, token: token) }
                 do {
                     try await client.signOut(token: token)
                 } catch AccountError.unauthorized {
@@ -292,6 +316,7 @@ final class AccountStore {
             return error.message
         } catch AccountError.unauthorized {
             user = nil
+            canRetrySession = false
             try? await tokens.clear()
             message = "Your session has expired. Sign in again to delete your account."
             return nil

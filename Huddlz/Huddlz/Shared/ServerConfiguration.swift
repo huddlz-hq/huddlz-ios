@@ -4,11 +4,11 @@ enum ServerConfiguration {
     nonisolated static let productionURL = URL(string: "https://huddlz.com")!
 
     #if DEBUG
-    static let usesTestFixtures = ProcessInfo.processInfo.environment["HUDDLZ_UI_HTTP_SCRIPT"] != nil
+    nonisolated static let usesTestFixtures = ProcessInfo.processInfo.environment["HUDDLZ_UI_HTTP_SCRIPT"] != nil
         || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     #endif
 
-    static let baseURL: URL = {
+    nonisolated static let baseURL: URL = {
         #if SWIFT_PACKAGE
         // The standalone store tests run without an app bundle.
         return productionURL

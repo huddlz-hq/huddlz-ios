@@ -31,6 +31,7 @@ struct DiscoveryView: View {
         .sheet(isPresented: $isShowingAccount) { AccountView() }
         .sheet(isPresented: $isChoosingLocation) {
             LocationSearchView(place: Binding(get: { preferences.query.place }, set: { preferences.selectPlace($0) }))
+                .closesForNotification()
         }
     }
 

@@ -112,7 +112,7 @@ struct HuddlDetailView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: titleBottom < scrolled)
         .sheet(isPresented: $addsToCalendar) {
-            if let huddl { HuddlCalendarEditor(huddl: huddl).ignoresSafeArea() }
+            if let huddl { HuddlCalendarEditor(huddl: huddl).ignoresSafeArea().closesForNotification() }
         }
         .task(id: LoadKey(reload: reload, userID: account.user?.id)) { await load() }
     }
