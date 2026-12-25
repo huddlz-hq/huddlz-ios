@@ -508,7 +508,8 @@ struct AccountClient {
         }
     }
 
-    /// Apple delivers to an app run from Xcode through its sandbox, and to TestFlight and the App Store otherwise.
+    /// Which of Apple’s two services gave out the token. Debug builds are signed for its sandbox;
+    /// TestFlight and the App Store ship Release builds, signed for production.
     private static let pushEnvironment: String = {
         #if DEBUG
         "sandbox"

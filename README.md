@@ -103,7 +103,7 @@ The registration API still returns internal multiline exception descriptions for
 
 ## Notifications
 
-Signed-in people turn notifications on under Notifications in the account sheet. iOS asks for permission at that point and not before. “Allow notifications” covers one person on one phone: signing out stops notifications there, signing back in brings them back, and someone else who signs in chooses for themselves. If iOS does not allow notifications for the app, the sheet says so and links to Settings.
+Signed-in people turn notifications on under Notifications in the account sheet. iOS asks for permission at that point and not before. “Allow notifications” covers one person on one phone: signing out stops notifications there, signing back in brings them back, and someone else who signs in chooses for themselves. If iOS does not allow notifications for the app, the sheet says so and links to Settings; the person’s choice stands, and they can still turn it off.
 
 Once notifications are on, the sheet lists each kind with its own switch, and below them the kinds that are always sent. The server supplies both lists, so a new kind needs no app update. These switches are saved to the account and apply on every phone. They are separate from the email choices on huddlz.com.
 
@@ -113,6 +113,8 @@ Tapping a notification opens the huddl or group it is about, over Agenda. A link
 - `GET` and `PATCH /api/json/push_settings` read and change the switches.
 
 Turning notifications off works offline: the app unregisters with Apple first, then tells the server. The backend sends through Apple with its own key; no push credentials belong in this repository. These routes come from [backend #798](https://github.com/huddlz-hq/huddlz/pull/798), which must deploy before this ships.
+
+A Debug build registers with Apple’s sandbox and a Release build with production, which TestFlight and the App Store use. To try real notifications on your own phone from Xcode, run a Debug build.
 
 To see a notification without that key, turn notifications on in a simulator and send one with `xcrun simctl push <device> com.huddlz.Huddlz payload.json`:
 
@@ -176,7 +178,7 @@ Attendance behavior tests cover confirmed, waitlisted, and absent RSVPs after si
 
 Moderation tests drive `ModerationStore`, `BlockedPeopleStore`, `DiscoveryStore`, and `GroupDetailStore` with a real signed-in `AccountStore`. For both huddlz and groups they cover what a report and a block send, refusals and their reasons, retry, a second tap while a block is on its way, expired sessions, the ownership check, listing and unblocking, and blocked organizers leaving search and group pages. UI journeys block an organizer from a huddl, report then block a group with no upcoming huddlz, unblock from the account sheet, and sign in from the menu as a visitor. Every response is a fixture; no real report or block was sent.
 
-Notification tests drive `PushNotificationStore` and `NotificationKindsStore` with a real signed-in `AccountStore`; only HTTP responses and iOS’s own notification system are replaced. They cover turning on and off, restarts, refused permission, failed registration, signing out, a second person on the same phone, tapped links, and saving each kind. A UI journey answers the real system prompt, changes a kind, and turns notifications off. No test contacts Apple.
+Notification tests drive `PushNotificationStore` and `NotificationKindsStore` with a real signed-in `AccountStore`; only HTTP responses and iOS’s own notification system are replaced. They cover turning on and off, restarts, refused permission, failed registration, signing out, a second person on the same phone, a new device token, tapped links, and saving each kind. A UI journey answers the real system prompt, changes a kind, and turns notifications off. No test contacts Apple.
 
 Search-badge tests cover going, waitlisted, and unmarked cards, foreground and pull-to-refresh updates, sign-out, stale-response rejection, failed refresh recovery, and bounded batch requests. HTTP fixtures preserve repeated query parameters for ID arrays. Separate read-only checks on September 9, 2026 verified that the deployed sparse search endpoint accepts the ID-array filter; no real RSVP was read or changed.
 

@@ -92,6 +92,72 @@ struct NotificationsBehaviorTests {
         #expect(app.server.phoneOwner == "neighbor")
     }
 
+    @Test("While iOS does not allow notifications, the choice can still be withdrawn")
+    func withdrawnWhileBlocked() async {
+        let phone = Phone(answer: .denied)
+        let app = await App(phone)
+        await app.turnOn()
+        #expect(app.notifications.isChosen)
+
+        await app.notifications.turnOff(account: app.account)
+        await app.settle()
+        #expect(!app.notifications.isChosen)
+
+        phone.current = .allowed
+        app.notifications.refresh()
+        await app.settle()
+        #expect(app.notifications.status == .off)
+        #expect(app.server.registrations.isEmpty)
+    }
+
+    @Test("Turning notifications off while they are still being turned on leaves them off")
+    func turnOffWhileTurningOn() async {
+        let phone = Phone()
+        let app = await App(phone)
+        app.server.stallsRegistrations = true
+        await app.notifications.turnOn(account: app.account)
+        await app.notifications.sync(account: app.account)
+        let registering = Task { await app.notifications.sync(account: app.account) }
+        while app.server.log.last != "POST /api/json/push_devices" { await Task.yield() }
+
+        await app.notifications.turnOff(account: app.account)
+        registering.cancel()
+        await app.notifications.sync(account: app.account)
+        await registering.value
+        #expect(app.notifications.status == .off)
+        #expect(!phone.isRegistered)
+    }
+
+    @Test("A new token from Apple counts as on only once the server has it")
+    func newToken() async {
+        let app = await App(Phone())
+        await app.turnOn()
+
+        app.server.registrationStatus = 503
+        app.notifications.received(deviceToken: Data([0xaa]))
+        await app.settle()
+        #expect(app.notifications.status == .failed)
+
+        app.server.registrationStatus = 201
+        app.notifications.refresh()
+        await app.settle()
+        #expect(app.notifications.status == .on)
+        #expect(app.server.registrations.last?["token"] == "aa")
+    }
+
+    @Test("Notifications stay on when the server cannot be reached after a restart")
+    func restartOffline() async {
+        let phone = Phone()
+        let app = await App(phone)
+        await app.turnOn()
+
+        app.server.registrationStatus = 503
+        let reopened = await App(phone, server: app.server, defaults: app.defaults)
+        await reopened.settle()
+        #expect(reopened.notifications.status == .on)
+        #expect(phone.isRegistered)
+    }
+
     @Test("A phone that could not be registered says so, and a retry turns notifications on")
     func registrationFails() async {
         let app = await App(Phone())
@@ -137,6 +203,24 @@ struct NotificationsBehaviorTests {
         #expect(app.server.phoneOwner == "neighbor")
     }
 
+    @Test("Signing out stops notifications at once, however long the server takes")
+    func signOutWhileServerStalls() async {
+        let phone = Phone()
+        let app = await App(phone)
+        await app.turnOn()
+        app.server.holdsRemovals = true
+
+        let signingOut = Task { await app.account.signOut(phoneID: app.notifications.phoneID(of: "neighbor")) }
+        while app.server.heldRemovals.isEmpty { await Task.yield() }
+        await app.settle()
+        #expect(!phone.isRegistered)
+        #expect(app.notifications.status == .off)
+
+        app.server.releaseRemovals()
+        await signingOut.value
+        #expect(app.server.phoneOwner == nil)
+    }
+
     @Test("Someone else who signs in on the phone chooses for themselves")
     func anotherPerson() async {
         let phone = Phone()
@@ -151,6 +235,25 @@ struct NotificationsBehaviorTests {
         #expect(app.notifications.status == .off)
         #expect(!phone.isRegistered)
         #expect(app.server.phoneOwner == nil)
+    }
+
+    @Test("Signing in after a session that could not be checked stops the last person’s notifications")
+    func anotherPersonAfterUncheckedSession() async {
+        let phone = Phone()
+        let app = await App(phone)
+        await app.turnOn()
+
+        app.server.sessionStatus = 503
+        let reopened = await App(phone, server: app.server, defaults: app.defaults, tokens: app.tokens, signsIn: false)
+        await reopened.account.restore()
+        await reopened.settle()
+        #expect(phone.isRegistered)
+
+        app.server.person = "visitor"
+        await reopened.signIn()
+        await reopened.settle()
+        #expect(reopened.notifications.status == .off)
+        #expect(!phone.isRegistered)
     }
 
     @Test("A session that ended elsewhere stops notifications; one that could not be checked does not")
@@ -318,6 +421,7 @@ private final class Server {
     var sessionStatus = 200
     var kindsStatus = 200
     var holdsRemovals = false
+    var stallsRegistrations = false
     private(set) var phoneOwner: String?
     private(set) var registrations: [[String: String]] = []
     private(set) var savedKinds: [[String: Bool]] = []
@@ -343,6 +447,10 @@ private final class Server {
         case "DELETE /api/auth/sign_out":
             return HTTPFixture.response(request, body: "", status: 204)
         case "POST /api/json/push_devices":
+            if stallsRegistrations {
+                // As URLSession reports a request whose task was cancelled.
+                do { try await Task.sleep(for: .seconds(60)) } catch { throw URLError(.cancelled) }
+            }
             if registrationStatus == 201 {
                 registrations.append(data?["attributes"] as? [String: String] ?? [:])
                 phoneOwner = person

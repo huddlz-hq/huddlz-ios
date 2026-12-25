@@ -30,12 +30,14 @@ final class PushNotificationStore {
     }
 
     private(set) var status = Status.off
+    /// What the person chose. While iOS blocks notifications the choice still stands, and can be withdrawn.
+    var isChosen: Bool { status != .off }
     private(set) var tap: Tap?
     private var deviceToken: String?
     private var change = UUID()
     private var isAsking = false
-    /// The person and token the server has confirmed since launch.
-    private var confirmed: (userID: String, deviceToken: String)?
+    /// The token the server has confirmed since launch.
+    private var confirmedToken: String?
     private var removal: Task<Void, Never>?
     private let system: any PushSystem
     private let defaults: UserDefaults
@@ -85,6 +87,8 @@ final class PushNotificationStore {
             if account.isSignedOut { disconnect() }
             return
         }
+        // Whoever had notifications here before never got to sign out, so this phone is still theirs.
+        if let registeredUser, registeredUser != userID { disconnect() }
         guard isWanted(by: userID) else {
             status = .off
             return
@@ -100,22 +104,25 @@ final class PushNotificationStore {
     }
 
     private func register(_ userID: String, account: AccountStore) async {
-        // A phone the server already knows keeps its notifications while this launch confirms it.
+        // A phone the server already knows keeps its notifications while this launch confirms it,
+        // unless Apple has given it a new token: the one the server has may no longer reach it.
         let isKnown = phoneID(of: userID) != nil
+            && (deviceToken == nil || deviceToken == defaults.string(forKey: Key.registeredToken))
         status = isKnown ? .on : .turningOn
         guard let deviceToken else {
-            defaults.set(true, forKey: Key.isRegistered)
+            defaults.set(userID, forKey: Key.registeredUser)
             system.register()
             return
         }
-        if let confirmed, confirmed == (userID, deviceToken) { return }
+        if confirmedToken == deviceToken { return }
         // Turned off and straight on again: the removal must not land after the new registration.
         await removal?.value
         guard !Task.isCancelled else { return }
         do {
             let phoneID = try await account.registerPhone(deviceToken: deviceToken)
-            defaults.set([userID: phoneID], forKey: Key.phone)
-            confirmed = (userID, deviceToken)
+            defaults.set(phoneID, forKey: Key.phoneID)
+            defaults.set(deviceToken, forKey: Key.registeredToken)
+            confirmedToken = deviceToken
             status = .on
         } catch is CancellationError {
             return
@@ -123,7 +130,9 @@ final class PushNotificationStore {
             // Signed out, which starts another sync.
             return
         } catch {
-            if !isKnown { status = .failed }
+            // URLSession reports a cancelled request as an error of its own.
+            guard !Task.isCancelled, !isKnown else { return }
+            status = .failed
         }
     }
 
@@ -143,15 +152,17 @@ final class PushNotificationStore {
 
     /// The server’s name for this phone while it is registered to this person.
     func phoneID(of userID: String) -> String? {
-        (defaults.dictionary(forKey: Key.phone) as? [String: String])?[userID]
+        registeredUser == userID ? defaults.string(forKey: Key.phoneID) : nil
     }
 
+    /// Whose notifications this phone last asked Apple for.
+    private var registeredUser: String? { defaults.string(forKey: Key.registeredUser) }
+
     private func disconnect() {
-        if defaults.bool(forKey: Key.isRegistered) { system.unregister() }
-        defaults.removeObject(forKey: Key.isRegistered)
-        defaults.removeObject(forKey: Key.phone)
+        if registeredUser != nil { system.unregister() }
+        for key in [Key.registeredUser, Key.registeredToken, Key.phoneID] { defaults.removeObject(forKey: key) }
         deviceToken = nil
-        confirmed = nil
+        confirmedToken = nil
     }
 
     private func isWanted(by userID: String) -> Bool {
@@ -167,7 +178,8 @@ final class PushNotificationStore {
 
     private enum Key {
         static let wantedBy = "notifications.wantedBy"
-        static let isRegistered = "notifications.isRegistered"
-        static let phone = "notifications.phone"
+        static let registeredUser = "notifications.registeredUser"
+        static let registeredToken = "notifications.registeredToken"
+        static let phoneID = "notifications.phoneID"
     }
 }

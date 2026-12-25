@@ -40,16 +40,9 @@ struct NotificationSettingsView: View {
         .closesForNotification()
     }
 
-    private var isOn: Bool {
-        switch notifications.status {
-        case .on, .turningOn, .failed: true
-        case .off, .blocked: false
-        }
-    }
-
     private var mainSwitch: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle(isOn: Binding(get: { isOn }, set: { turnOn in
+            Toggle(isOn: Binding(get: { notifications.isChosen }, set: { turnOn in
                 Task {
                     if turnOn {
                         await notifications.turnOn(account: account)
@@ -66,7 +59,7 @@ struct NotificationSettingsView: View {
             .surfaceCard()
             switch notifications.status {
             case .blocked:
-                Text("Notifications for huddlz are turned off in Settings. Allow them there and they’ll turn on here.")
+                Text("iOS is blocking notifications for huddlz. Allow them in Settings to start getting them.")
                     .foregroundStyle(.secondary)
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }

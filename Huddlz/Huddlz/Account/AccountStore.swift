@@ -24,7 +24,8 @@ final class AccountStore {
     /// False until the saved session has been checked once, so the first search can wait to run as this person.
     private(set) var hasCheckedSession = false
     /// Nobody is signed in, as opposed to a session that is still being checked or could not be.
-    var isSignedOut: Bool { user == nil && hasCheckedSession && !canRetrySession && !isBusy }
+    var isSignedOut: Bool { user == nil && hasCheckedSession && !canRetrySession && !isRestoring }
+    private var isRestoring = false
     let searchBadges = SearchBadgeStore()
     private(set) var attendanceRevision = UUID()
     private(set) var membershipRevision = UUID()
@@ -64,10 +65,12 @@ final class AccountStore {
     func restore() async {
         guard !isBusy else { return }
         isBusy = true
+        isRestoring = true
         canRetrySession = false
         message = nil
         defer {
             isBusy = false
+            isRestoring = false
             hasCheckedSession = true
         }
         do {
