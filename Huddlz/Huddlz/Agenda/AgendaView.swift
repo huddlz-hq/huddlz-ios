@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct AgendaView: View {
+    /// The page a tapped notification is about, shown over the agenda.
+    @Binding var notificationPage: NotificationPage?
     var explore: () -> Void = {}
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(AccountStore.self) private var account
@@ -35,6 +37,13 @@ struct AgendaView: View {
             // RSVP changes anywhere in the app bump the account's attendance revision.
             .task(id: RequestID(userID: account.user?.id, retry: retry, attendanceRevision: account.attendanceRevision)) {
                 await store.load(account: account)
+            }
+            .navigationDestination(item: $notificationPage) { page in
+                switch page {
+                case .huddl(let id): HuddlDetailView(id: id)
+                case .group(let id): GroupDetailView(id: id)
+                case .website: EmptyView()
+                }
             }
         }
         .sheet(isPresented: $isShowingAccount) { AccountView() }
@@ -107,4 +116,8 @@ struct AgendaView: View {
     }
 }
 
-#Preview { AgendaView().environment(AccountStore()) }
+#Preview {
+    AgendaView(notificationPage: .constant(nil))
+        .environment(AccountStore())
+        .environment(PushNotificationStore(system: ApplePushSystem()))
+}

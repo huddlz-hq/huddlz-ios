@@ -490,18 +490,70 @@ struct AccountClient {
     }
 
     func unblock(_ person: BlockedPerson, token: String) async throws {
-        var request = URLRequest(url: baseURL.appending(path: "api/json/blocks").appending(component: person.id))
+        try await delete("api/json/blocks", id: person.id, token: token)
+    }
+
+    /// Deletes one resource. One already deleted elsewhere is as gone as one deleted here.
+    private func delete(_ path: String, id: String, token: String) async throws {
+        var request = URLRequest(url: baseURL.appending(path: path).appending(component: id))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
         let (_, response) = try await fetch(request)
         try Task.checkCancellation()
         switch (response as? HTTPURLResponse)?.statusCode {
-        // A block already removed elsewhere is as unblocked as one removed here.
         case .some(200..<300), 404: return
         case 401: throw AccountError.unauthorized
         default: throw AccountError.unavailable
         }
+    }
+
+    /// Apple delivers to an app run from Xcode through its sandbox, and to TestFlight and the App Store otherwise.
+    private static let pushEnvironment: String = {
+        #if DEBUG
+        "sandbox"
+        #else
+        "production"
+        #endif
+    }()
+
+    /// Sends this person’s notifications to this phone. Returns the server’s name for the phone.
+    func registerPhone(deviceToken: String, token: String) async throws -> String {
+        struct Document: Decodable {
+            struct Resource: Decodable { let id: String }
+            let data: Resource
+        }
+        var request = URLRequest(url: baseURL.appending(path: "api/json/push_devices"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Content-Type")
+        let phone = ["platform": "ios", "token": deviceToken, "environment": Self.pushEnvironment]
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["data": ["type": "push_device", "attributes": phone]])
+        return try JSONDecoder().decode(Document.self, from: await send(request)).data.id
+    }
+
+    func removePhone(_ id: String, token: String) async throws {
+        try await delete("api/json/push_devices", id: id, token: token)
+    }
+
+    func notificationKinds(token: String) async throws -> NotificationKinds {
+        var request = URLRequest(url: baseURL.appending(path: "api/json/push_settings"))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(NotificationKinds.self, from: await send(request))
+    }
+
+    func setNotificationKind(_ key: String, enabled: Bool, token: String) async throws {
+        var request = URLRequest(url: baseURL.appending(path: "api/json/push_settings"))
+        request.httpMethod = "PATCH"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["data": ["preferences": [key: enabled]]])
+        _ = try await send(request)
     }
 
     /// Sends a report or block and turns a refusal into words the person can act on.

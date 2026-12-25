@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AccountView: View {
     @Environment(AccountStore.self) private var account
+    @Environment(PushNotificationStore.self) private var notifications
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var email = ""
@@ -12,6 +13,7 @@ struct AccountView: View {
     @State private var isChoosingHome = false
     @State private var isDeletingAccount = false
     @State private var showsBlockedPeople = false
+    @State private var showsNotifications = false
     @State private var editName = false
     @State private var editCity = false
     @FocusState private var focusedField: Field?
@@ -19,11 +21,14 @@ struct AccountView: View {
     private enum Field: Hashable { case email, password, visiblePassword }
 
     var body: some View {
-        if isChoosingHome, account.user != nil {
-            SignupLocationView { dismiss() }
-        } else {
-            accountContent
+        Group {
+            if isChoosingHome, account.user != nil {
+                SignupLocationView { dismiss() }
+            } else {
+                accountContent
+            }
         }
+        .closesForNotification()
     }
 
     private var accountContent: some View {
@@ -47,11 +52,13 @@ struct AccountView: View {
                             editCity = true
                         }
                         Divider().padding(.horizontal, 16)
+                        accountRow("Notifications", symbol: "bell", value: notificationsValue) { showsNotifications = true }
+                        Divider().padding(.horizontal, 16)
                         accountRow("Blocked people", symbol: "hand.raised") { showsBlockedPeople = true }
                     }
                     .surfaceCard()
                     .disabled(account.isBusy)
-                    Button { Task { await account.signOut() } } label: {
+                    Button { Task { await account.signOut(phoneID: notifications.phoneID(of: user.id)) } } label: {
                         Text("Sign out")
                             .font(.headline)
                             .frame(maxWidth: .infinity, minHeight: 36)
@@ -90,7 +97,7 @@ struct AccountView: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
             // The reset sheet stacks on this one; its fields must not be read (or tapped) through it.
-            .accessibilityHidden(isResettingPassword || isDeletingAccount || showsBlockedPeople || editCity || editName)
+            .accessibilityHidden(isResettingPassword || isDeletingAccount || showsBlockedPeople || showsNotifications || editCity || editName)
         }
         .scrollBounceBehavior(.basedOnSize)
         .presentationBackground(HuddlStyle.background)
@@ -100,6 +107,7 @@ struct AccountView: View {
         .sheet(isPresented: $isResettingPassword) { PasswordResetView(email: $email) }
         .sheet(isPresented: $isDeletingAccount) { DeleteAccountView() }
         .sheet(isPresented: $showsBlockedPeople) { BlockedPeopleView() }
+        .sheet(isPresented: $showsNotifications) { NotificationSettingsView() }
         .sheet(isPresented: $editName) {
             DisplayNameView(name: account.user?.displayName ?? "")
         }
@@ -112,6 +120,13 @@ struct AccountView: View {
         }
         .task(id: account.user?.id) {
             if account.user != nil, account.homeCity == nil { _ = try? await account.searchDefaults() }
+        }
+    }
+
+    private var notificationsValue: String {
+        switch notifications.status {
+        case .on, .turningOn: "On"
+        case .off, .blocked, .failed: "Off"
         }
     }
 
