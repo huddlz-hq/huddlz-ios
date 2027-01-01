@@ -62,6 +62,23 @@ struct PlazaBehaviorTests {
         #expect(long.low.x > low.x - 40 && long.high.x < high.x + 40)
     }
 
+    @Test("A crowd that is slow to draw moves less smoothly instead of holding up scrolling and typing, and recovers", arguments: [
+        (0.001, 60), (0.005, 30), (0.008, 20), (0.014, 12), (0.1, 12)
+    ])
+    func slowCrowdsGiveWay(seconds: Double, pace: Int) {
+        var crowd = PlazaPace()
+        // One late frame is no reason to slow down.
+        for _ in 0..<60 { crowd.drew(in: 0.001) }
+        crowd.drew(in: 0.02)
+        #expect(crowd.framesPerSecond == 60)
+        for _ in 0..<60 { crowd.drew(in: seconds) }
+        #expect(crowd.framesPerSecond == pace)
+        for _ in 0..<60 { crowd.drew(in: 0.001) }
+        #expect(crowd.framesPerSecond == 60)
+        crowd.drew(in: 0.001, savesPower: true)
+        #expect(crowd.framesPerSecond == 30, "Low Power Mode and a hot phone draw half as often")
+    }
+
     @Test("You are in the crowd however early you join, and stay when the page makes room for more words")
     func joiningEarly() {
         let plaza = Plaza(people: 80)

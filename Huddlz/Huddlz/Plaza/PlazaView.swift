@@ -41,6 +41,7 @@ final class PlazaCanvas: MTKView, MTKViewDelegate {
     private var settledShow: Plaza.Show?
     private var settledHour: PlazaHour?
     private var settledComings = 0
+    private var pace = PlazaPace()
     var clear = UIEdgeInsets.zero { didSet { if oldValue != clear { fit() } } }
     var holdsStill = false { didSet { if oldValue != holdsStill { wake() } } }
     var onTap: ((CGPoint) -> Void)?
@@ -58,7 +59,6 @@ final class PlazaCanvas: MTKView, MTKViewDelegate {
         isAccessibilityElement = false
         accessibilityElementsHidden = true
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
-        NotificationCenter.default.addObserver(self, selector: #selector(wake), name: .NSProcessInfoPowerStateDidChange, object: nil)
     }
 
     required init(coder: NSCoder) { fatalError("Plazas are not kept in storyboards.") }
@@ -85,9 +85,7 @@ final class PlazaCanvas: MTKView, MTKViewDelegate {
         wake()
     }
 
-    /// Low Power Mode saves the battery by drawing half as often.
-    @objc private func wake() {
-        preferredFramesPerSecond = ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 60
+    private func wake() {
         let paused = resting || window == nil
         if paused != isPaused {
             isPaused = paused
@@ -95,11 +93,34 @@ final class PlazaCanvas: MTKView, MTKViewDelegate {
         }
     }
 
+    /// Whether a sheet or another page covers most of the plaza. A dialog leaves it in view.
+    private var isCovered: Bool {
+        guard let window, var front = window.rootViewController?.presentedViewController else { return false }
+        while let next = front.presentedViewController { front = next }
+        guard !front.isBeingDismissed, !isDescendant(of: front.view) else { return false }
+        let plaza = convert(bounds, to: window), cover = plaza.intersection(front.view.convert(front.view.bounds, to: window))
+        return cover.width * cover.height > plaza.width * plaza.height * 0.6
+    }
+
+    private func draw(_ framesPerSecond: Int) {
+        if preferredFramesPerSecond != framesPerSecond { preferredFramesPerSecond = framesPerSecond }
+    }
+
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
         guard bounds.width > 1, let renderer = PlazaRenderer.shared else { return }
         let now = CACurrentMediaTime()
+        if isCovered {
+            // Only look now and then whether it is back in view.
+            last = nil
+            return draw(6)
+        }
+        defer {
+            let phone = ProcessInfo.processInfo
+            pace.drew(in: CACurrentMediaTime() - now, savesPower: phone.isLowPowerModeEnabled || phone.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue)
+            draw(pace.framesPerSecond)
+        }
         if holdsStill {
             guard settledShow != plaza.show || settledHour != plaza.hour || settledComings != plaza.comings else { return }
             plaza.settle()
@@ -108,7 +129,7 @@ final class PlazaCanvas: MTKView, MTKViewDelegate {
             // Short steps keep people on their feet when a frame is late.
             var late = min(now - (last ?? now - 1 / 60), 0.1)
             while late > 0.001 {
-                let step = min(late, 1 / 30)
+                let step = min(late, 1 / 20)
                 plaza.step(Float(step))
                 late -= step
             }

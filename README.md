@@ -52,7 +52,8 @@ Discover opens on a live crowd of little people, drawn with Metal. They spell �
 
 - `Plaza/Plaza.swift` moves the people and the camera. `PlazaScenes.swift` holds the eighteen scenes and `PlazaKind.swift` picks one from the words in a title, using the website’s lists. None of these import SwiftUI, so `swift test` covers them.
 - The shaders are Swift text in `PlazaShaders.swift`, compiled when the app starts. Xcode’s separate Metal toolchain is not needed.
-- A plaza rests when it is out of sight. It runs at 30 frames a second in Low Power Mode and holds a pose with Reduce Motion. Discover also has a pause button.
+- A plaza rests when it is out of sight or a sheet covers it. It holds a pose with Reduce Motion, and Discover also has a pause button.
+- `PlazaPace` keeps the crowd from holding up scrolling and typing. It draws up to 60 frames a second, and fewer when each one takes too long: a slow crowd once made pull to refresh miss one pull in three. Low Power Mode and a hot phone get 30 at most.
 - The ground follows the appearance: sunflower in light, indigo with lamps in dark, and sunset from 5 to 8 PM in light, on every tab.
 - VoiceOver reads what the Discover crowd is doing and offers “Join in”. Each house is a button that says whether its lights are on. VoiceOver skips the crowds on cards, whose words say the same things.
 - At accessibility text sizes the headers scroll away with the page, so text has the whole screen.
