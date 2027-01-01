@@ -19,9 +19,10 @@ final class AgendaTabUITests: XCTestCase {
         XCTAssertTrue(coffeeRow.label.contains("9:00"))
         XCTAssertTrue(hikeRow.label.contains("Riverside hike"))
         XCTAssertTrue(hikeRow.label.contains("Waitlisted"))
-        XCTAssertTrue(app.staticTexts["Monday, September 14"].exists)
+        // The next huddl is a ticket that says its own day. Everything after it goes under a day.
+        XCTAssertTrue(coffeeRow.label.contains("Mon, Sep 14"))
         XCTAssertTrue(app.staticTexts["Tuesday, September 15"].exists)
-        XCTAssertTrue(app.staticTexts["Two huddlz coming up."].exists)
+        XCTAssertTrue(app.staticTexts["One going, one on the waitlist."].exists)
         // Soonest first, whatever order the API used.
         XCTAssertLessThan(coffeeRow.frame.minY, hikeRow.frame.minY)
 

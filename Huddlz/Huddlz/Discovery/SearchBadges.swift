@@ -1,14 +1,14 @@
 import SwiftUI
 import Observation
 
-struct SearchBadgeCard: View {
-    let huddl: Huddl
+/// A card that shows whether you are going, redrawn on its own when that changes.
+struct SearchBadgeCard<Card: View>: View {
+    let id: Huddl.ID
     let store: SearchBadgeStore
+    @ViewBuilder let content: (AttendanceState?) -> Card
     @Environment(AccountStore.self) private var account
 
-    var body: some View {
-        HuddlCard(huddl: huddl, attendance: store.attendance(for: huddl.id, userID: account.user?.id))
-    }
+    var body: some View { content(store.attendance(for: id, userID: account.user?.id)) }
 }
 
 @MainActor

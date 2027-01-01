@@ -12,6 +12,8 @@ final class DiscoveryStore {
     private(set) var isLoadingMore = false
     private(set) var moreError: String?
     private(set) var nextPage: URL?
+    /// How many huddlz match in all, loaded or not.
+    private(set) var total: Int?
 
     private let client: DiscoveryClient
     private var revision = UUID()
@@ -37,6 +39,7 @@ final class DiscoveryStore {
         isRefreshing = false
         isLoadingMore = false
         huddlz = []
+        total = nil
         nextPage = nil
         errorMessage = nil
         refreshError = nil
@@ -46,6 +49,7 @@ final class DiscoveryStore {
             let page = try await client.search(query, token: token)
             guard request == revision, !Task.isCancelled else { return }
             huddlz = page.huddlz
+            total = page.total
             nextPage = page.next
             loadedQuery = query
             loadedToken = token
@@ -70,6 +74,7 @@ final class DiscoveryStore {
             let page = try await client.search(query, token: token)
             guard request == revision, !Task.isCancelled else { return }
             huddlz = page.huddlz
+            total = page.total
             nextPage = page.next
             loadedQuery = query
             loadedToken = token

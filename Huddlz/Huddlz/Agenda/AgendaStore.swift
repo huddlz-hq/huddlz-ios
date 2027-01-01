@@ -24,7 +24,8 @@ struct AgendaEntry: Identifiable, Hashable, Sendable, Decodable {
 struct AgendaDay: Identifiable, Equatable {
     let id: String
     let dateKey: String
-    let title: String
+    /// "September 10".
+    let date: String
     let entries: [AgendaEntry]
 
     /// Groups adjacent entries by local day, preserving soonest-first order across time zones.
@@ -38,12 +39,12 @@ struct AgendaDay: Identifiable, Equatable {
             key.dateFormat = "yyyy-MM-dd"
             let dateKey = key.string(from: entry.huddl.attributes.startsAt)
             if let last = days.last, last.dateKey == dateKey {
-                days[days.count - 1] = AgendaDay(id: last.id, dateKey: dateKey, title: last.title, entries: last.entries + [entry])
+                days[days.count - 1] = AgendaDay(id: last.id, dateKey: dateKey, date: last.date, entries: last.entries + [entry])
             } else {
-                let title = DateFormatter()
-                title.timeZone = zone
-                title.setLocalizedDateFormatFromTemplate("EEEEMMMMd")
-                days.append(AgendaDay(id: entry.id, dateKey: dateKey, title: title.string(from: entry.huddl.attributes.startsAt), entries: [entry]))
+                let date = DateFormatter()
+                date.timeZone = zone
+                date.setLocalizedDateFormatFromTemplate("MMMMd")
+                days.append(AgendaDay(id: entry.id, dateKey: dateKey, date: date.string(from: entry.huddl.attributes.startsAt), entries: [entry]))
             }
         }
         return days
@@ -60,6 +61,22 @@ final class AgendaStore {
     private(set) var loadedUserID: String?
     private var revision = UUID()
 
+    /// What you are going to, and what you are only hoping for.
+    var summary: String {
+        let entries = days.flatMap(\.entries)
+        let waiting = entries.count { $0.attendance == .waitlisted }, going = entries.count - waiting
+        if waiting == 0 { return going == 1 ? "One huddl coming up." : "\(Self.spell(going).capitalizedFirst) huddlz coming up." }
+        if going == 0 { return waiting == 1 ? "On the waitlist for one huddl." : "On the waitlist for \(Self.spell(waiting)) huddlz." }
+        return "\(Self.spell(going).capitalizedFirst) going, \(Self.spell(waiting)) on the waitlist."
+    }
+
+    private static func spell(_ count: Int) -> String {
+        guard count < 10 else { return count.formatted() }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .spellOut
+        return formatter.string(from: count as NSNumber) ?? "\(count)"
+    }
+
     func clear() {
         revision = UUID()
         days = []
@@ -69,7 +86,10 @@ final class AgendaStore {
     }
 
     func load(account: AccountStore) async {
-        clear()
+        // Keep this person's plans on screen while they refresh.
+        if loadedUserID == nil || loadedUserID != account.user?.id { clear() }
+        revision = UUID()
+        loadFailed = false
         guard let userID = account.user?.id else { return }
         let request = revision
         isLoading = true
@@ -87,4 +107,8 @@ final class AgendaStore {
             loadedUserID = userID
         }
     }
+}
+
+private extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

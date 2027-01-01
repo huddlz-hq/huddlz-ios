@@ -11,23 +11,16 @@ struct BlockedPeopleView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 SheetHeader(title: "Blocked people", subtitle: "You don’t see huddlz they organize. They aren’t told.") {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.body.weight(.semibold))
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Close blocked people")
+                    CloseButton(label: "Close blocked people") { dismiss() }
                 }
                 if store.loadFailed {
-                    Text("Couldn’t load the people you blocked.").foregroundStyle(.secondary)
-                    Button("Try loading blocked people again") { retry = UUID() }.buttonStyle(.bordered)
+                    Text("Couldn’t load the people you blocked.").foregroundStyle(HuddlStyle.metadata)
+                    Button("Try loading blocked people again") { retry = UUID() }.quietAction()
                 } else if store.loadedUserID == nil {
                     ProgressView("Loading blocked people…").frame(maxWidth: .infinity, minHeight: 120)
                 } else if store.people.isEmpty {
                     Text("You haven’t blocked anyone. To block someone, open the More menu on one of their huddlz or groups.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(HuddlStyle.metadata)
                 } else {
                     VStack(spacing: 0) {
                         ForEach(store.people) { person in
@@ -37,7 +30,7 @@ struct BlockedPeopleView: View {
                     }
                     .surfaceCard()
                 }
-                if let message = store.errorMessage { Text(message).foregroundStyle(.secondary) }
+                if let message = store.errorMessage { ProblemText(message) }
             }
             .padding(24)
             .padding(.top, 12)
@@ -62,7 +55,7 @@ struct BlockedPeopleView: View {
                 ProgressView().controlSize(.small)
             } else {
                 Button("Unblock") { Task { await store.unblock(person, account: account) } }
-                    .buttonStyle(.bordered)
+                    .quietAction()
                     .disabled(store.unblocking != nil)
                     .accessibilityLabel("Unblock \(person.name)")
             }

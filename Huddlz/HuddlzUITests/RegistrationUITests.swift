@@ -5,7 +5,7 @@ import CoreLocation
 final class RegistrationUITests: RegistrationUITestCase {
     func testCreatingAnAccountRequiresAcceptanceAndReturnsToBrowsingWithASavedSession() {
         let app = launch()
-        app.buttons["When: All upcoming"].tap()
+        app.buttons["When: Any day"].tap()
         app.buttons["This week"].tap()
         openRegistration(app)
         fillRegistration(app)
@@ -38,7 +38,7 @@ final class RegistrationUITests: RegistrationUITestCase {
 final class SignupCityUITests: RegistrationUITestCase {
     func testChoosingACityRequiresConfirmationThenFindsNearbyHuddlz() {
         let app = launch()
-        app.buttons["When: All upcoming"].tap()
+        app.buttons["When: Any day"].tap()
         app.buttons["This week"].tap()
         openRegistration(app)
         fillRegistration(app)
@@ -200,7 +200,6 @@ class RegistrationUITestCase: XCTestCase {
         if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 5) {
             app.buttons["Close"].tap()
         }
-        password.typeAfterFocusing("sample-password")
-        app.secureTextFields["Confirm password"].typeAfterFocusing("sample-password\n")
+        password.typeAfterFocusing("sample-password\n")
     }
 }

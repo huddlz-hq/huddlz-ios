@@ -332,13 +332,23 @@ struct AccountClient {
     /// Upcoming huddlz the member is going to or waitlisted for, soonest first.
     func agenda(token: String) async throws -> [AgendaEntry] {
         var components = URLComponents(url: baseURL.appending(path: "api/json/huddlz/upcoming"), resolvingAgainstBaseURL: false)!
-        components.queryItems = ["confirmed", "waitlisted"].map { URLQueryItem(name: "filter[attendance_state][in][]", value: $0) }
+        components.queryItems = ["confirmed", "waitlisted"].map { URLQueryItem(name: "filter[attendance_state][in][]", value: $0) } + DiscoveryClient.withGroup
         var request = URLRequest(url: components.url!)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
         let data = try await send(request)
-        struct Document: Decodable { let data: [AgendaEntry] }
-        return try JSONDecoder.huddlz.decode(Document.self, from: data).data.filter { $0.attendance != .none }
+        struct Document: Decodable { let data: [AgendaEntry]; let included: [IncludedGroup]? }
+        let document = try JSONDecoder.huddlz.decode(Document.self, from: data)
+        return document.data.filter { $0.attendance != .none }.map { AgendaEntry(huddl: $0.huddl.hosted(by: document.included), attendance: $0.attendance) }
+    }
+
+    /// Who is going, which the server tells only people who are going too.
+    func attendees(huddlID: String, token: String) async throws -> [Attendee] {
+        var request = URLRequest(url: baseURL.appending(path: "api/json/huddl_attendees/by_huddl").appending(queryItems: [URLQueryItem(name: "huddl_id", value: huddlID)]))
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/vnd.api+json", forHTTPHeaderField: "Accept")
+        struct Document: Decodable { let data: [Attendee] }
+        return try JSONDecoder.huddlz.decode(Document.self, from: await send(request)).data.filter { $0.attributes.waitlistedAt == nil }
     }
 
     func membership(groupID: String, token: String) async throws -> GroupMembershipStore.State {
@@ -595,8 +605,12 @@ struct AccountClient {
                     ? "Enter the same password of at least 8 characters in both fields."
                     : "The passwords don’t match. Enter the same password in both fields.")
             }
-            let messages = fields.contains("password") ? nil : errors?.map {
-                $0.message.trimmingCharacters(in: .whitespacesAndNewlines)
+            let messages = fields.contains("password") ? nil : errors?.map { problem in
+                let message = problem.message.trimmingCharacters(in: .whitespacesAndNewlines)
+                // Some problems only make sense after the field’s name: "email", "has already been taken".
+                guard let field = problem.field, message.first?.isLowercase == true else { return message }
+                let name = field.replacingOccurrences(of: "_", with: " ")
+                return "\(name.prefix(1).uppercased())\(name.dropFirst()) \(message)\(message.hasSuffix(".") ? "" : ".")"
             }
             // The API currently sometimes returns multiline exception descriptions.
             // Keep those out of the UI while allowing concise validation messages.

@@ -43,6 +43,29 @@ struct GroupsBehaviorTests {
         #expect(store.groups.map(\.attributes.name) == ["Juniper Neighbors"])
     }
 
+    @Test("Coming back from a group keeps the groups you had loaded, and refreshing keeps them in view")
+    func returnFromGroup() async {
+        let next = "https://huddlz.com/api/json/groups/search?page%5Boffset%5D=20"
+        var store: GroupsStore!
+        var seenWhileLoading: [Int] = []
+        store = GroupsStore(client: DiscoveryClient { request in
+            await MainActor.run { seenWhileLoading.append(store.groups.count) }
+            guard HTTPFixture.parameters(request)["page[offset]"] == "20" else {
+                return HTTPFixture.response(request, body: HTTPFixture.page([Self.neighbors], next: next))
+            }
+            let books = #"{"id":"books","attributes":{"name":"Book club"}}"#
+            return HTTPFixture.response(request, body: HTTPFixture.page([books]))
+        })
+        await store.browse("")
+        await store.loadMore(account: AccountStore())
+        await store.browse("")
+        #expect(store.groups.map(\.id) == ["neighbors", "books"])
+        await store.search("")
+        #expect(seenWhileLoading == [0, 1, 2])
+        await store.browse("club")
+        #expect(seenWhileLoading.last == 0)
+    }
+
     @Test("A failed public page can be retried without losing groups or repeating a row")
     func morePublicGroups() async {
         let next = "https://huddlz.com/api/json/groups/search?search=club&page%5Boffset%5D=20"

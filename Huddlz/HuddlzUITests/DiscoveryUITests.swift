@@ -120,28 +120,27 @@ final class DiscoveryPagingUITests: DiscoveryUITestCase {
         ]])
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 5))
         // The first row moves down during refresh, leaving only the spinner in the center.
-        let firstRow = app.scrollViews.staticTexts["Discover"].firstMatch.frame
-        let region = CGRect(x: app.frame.midX - 22, y: firstRow.minY, width: 44, height: firstRow.height)
-        let clearedRowRegion = CGRect(x: firstRow.minX, y: firstRow.minY, width: 60, height: firstRow.height)
-        let captured = Mutex<Data?>(nil)
+        let firstRow = app.staticTexts["What are you into?"].firstMatch.frame
+        let region = CGRect(x: app.frame.midX - 22, y: firstRow.minY, width: 44, height: 44)
+        let clearedRowRegion = CGRect(x: firstRow.minX, y: firstRow.minY, width: 60, height: 40)
+        let captured = Mutex<[Data]>([])
         let captureFinished = expectation(description: "Capture native refresh feedback")
-        // The drag waits for native animations to finish. Capture the screen during the request.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 4) {
-            let data = XCUIScreen.main.screenshot().pngRepresentation
-            captured.withLock { $0 = data }
+        // The drag waits for native animations to finish, and a busy machine starts it late.
+        // Keep looking while the request is out.
+        DispatchQueue.global().async {
+            for _ in 0..<9 {
+                Thread.sleep(forTimeInterval: 1)
+                let data = XCUIScreen.main.screenshot().pngRepresentation
+                captured.withLock { $0.append(data) }
+            }
             captureFinished.fulfill()
         }
         let scroll = app.scrollViews.firstMatch
         scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
             .press(forDuration: 0.1, thenDragTo: scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)))
-        wait(for: [captureFinished], timeout: 12)
-        let data = captured.withLock { $0 }!
-        let screenshot = UIImage(data: data)!
-        let attachment = XCTAttachment(image: screenshot)
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        let scale = CGFloat(screenshot.cgImage!.width) / app.frame.width
-        func contrast(in rect: CGRect) -> Int {
+        wait(for: [captureFinished], timeout: 30)
+        func contrast(in rect: CGRect, of screenshot: UIImage) -> Int {
+            let scale = CGFloat(screenshot.cgImage!.width) / app.frame.width
             let crop = screenshot.cgImage!.cropping(to: rect.applying(CGAffineTransform(scaleX: scale, y: scale)))!
             var pixels = [UInt8](repeating: 0, count: crop.width * crop.height * 4)
             pixels.withUnsafeMutableBytes { bytes in
@@ -157,8 +156,16 @@ final class DiscoveryPagingUITests: DiscoveryUITestCase {
             }
             return brightness.max()! - brightness.min()!
         }
-        XCTAssertLessThan(contrast(in: clearedRowRegion), 30, "The first row must shift down while refreshing")
-        XCTAssertGreaterThan(contrast(in: region), 30, "The native spinner must be visible above the first row")
+        // The headline moves down and leaves the spinner. The plaza's soft shadows are fainter than either.
+        let refreshing = captured.withLock { $0 }.compactMap(UIImage.init(data:)).first {
+            contrast(in: clearedRowRegion, of: $0) < 200 && contrast(in: region, of: $0) > 100
+        }
+        if let refreshing {
+            let attachment = XCTAttachment(image: refreshing)
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCTAssertNotNil(refreshing, "The first row must shift down and the native spinner show while refreshing")
         XCTAssertTrue(app.buttons["huddl-hike"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.textFields["Search huddlz"].exists)
     }
@@ -179,9 +186,9 @@ final class DiscoveryLocationUITests: DiscoveryUITestCase {
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         XCTAssertFalse(system.alerts.firstMatch.exists)
         app.textFields["Search huddlz"].typeAfterFocusing("coffee\n")
-        app.buttons["When: All upcoming"].tap()
+        app.buttons["When: Any day"].tap()
         app.buttons["This week"].tap()
-        app.buttons["Event type: All types"].tap()
+        app.buttons["Type: Any type"].tap()
         app.buttons["In person"].tap()
         app.buttons["Location: Anywhere"].tap()
         XCTAssertFalse(system.alerts.firstMatch.exists)
@@ -193,7 +200,9 @@ final class DiscoveryLocationUITests: DiscoveryUITestCase {
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["Location: Current location"].exists)
         XCTAssertTrue(app.buttons["When: This week"].exists)
-        XCTAssertTrue(app.buttons["Event type: In person"].exists)
+        XCTAssertTrue(app.buttons["Type: In person"].exists)
+        // The place comes last in the row, past the day and the type.
+        app.buttons["Type: In person"].swipeLeft()
         app.buttons["Clear location"].tap()
         XCTAssertTrue(app.buttons["huddl-hike"].waitForExistence(timeout: 5))
     }
@@ -219,7 +228,8 @@ final class DiscoveryVenueUITests: DiscoveryUITestCase {
             let map = app.maps.firstMatch
             XCTAssertTrue(map.waitForExistence(timeout: 5))
             let venue = app.buttons["Open location in Maps"]
-            if !venue.isHittable { app.swipeUp() }
+            // Bring the address out from behind the RSVP bar.
+            app.swipeUp(velocity: .slow)
             XCTAssertTrue(venue.isHittable)
             XCTAssertTrue(venue.label.contains(address))
             let attachment = XCTAttachment(screenshot: app.screenshot())

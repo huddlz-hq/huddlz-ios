@@ -11,15 +11,25 @@ final class HuddlDetailStore {
     private let client: DiscoveryClient
     private var revision = UUID()
     private var loadedToken: String?
+    /// Showing what the list knew, until the first load.
+    private var isListed: Bool
 
-    init(id: Huddl.ID, client: DiscoveryClient? = nil) {
+    /// Pass the huddl from the list it was opened from, and the page starts with that.
+    init(id: Huddl.ID, listed: Huddl? = nil, client: DiscoveryClient? = nil) {
         self.id = id
+        huddl = listed
+        isListed = listed != nil
         self.client = client ?? DiscoveryClient()
     }
 
     func load(token: String? = nil) async {
         let request = UUID()
         revision = request
+        if isListed {
+            // The same person was just looking at the list.
+            loadedToken = token
+            isListed = false
+        }
         // Drop member-only details as soon as a signed-in viewer leaves, but keep a public huddl on screen while a visitor signs in.
         if loadedToken != nil, loadedToken != token {
             huddl = nil

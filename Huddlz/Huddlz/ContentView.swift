@@ -39,6 +39,7 @@ struct ContentView: View {
             }
         }
         .tint(HuddlStyle.accent)
+        .type(.body)
         .environment(account)
         .task { await account.restore() }
         .onChange(of: scenePhase) { _, phase in

@@ -186,6 +186,33 @@ struct RSVPBehaviorTests {
         #expect(!store.offersWaitlist && store.actionError == nil)
     }
 
+    @Test("Asking for a spot while signed out takes it after signing in, and never by just looking around", arguments: [
+        ("none", true, true), ("confirmed", true, false), ("waitlisted", true, false), ("none", false, false)
+    ])
+    func askingForASpotSurvivesSignIn(before: String, signsIn: Bool, takesSpot: Bool) async {
+        let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")
+        defer { Task { try? await tokens.clear() } }
+        var reservations = 0
+        let account = AccountStore(client: AccountClient { request in
+            switch request.url?.path {
+            case "/api/json/huddlz/coffee": return HTTPFixture.response(request, body: Self.attendance(before))
+            case "/api/json/huddlz/coffee/rsvp":
+                reservations += 1
+                return HTTPFixture.response(request, body: Self.attendance("confirmed"))
+            default: return HTTPFixture.response(request, body: Self.session)
+            }
+        }, tokens: tokens)
+        let store = HuddlAttendanceStore()
+        store.askForSpot()
+        if signsIn { await account.signIn(email: "neighbor@example.com", password: "sample-password") }
+        let tookSpot = await store.takeSpotAskedFor(huddlID: "coffee", account: account)
+        #expect(tookSpot == takesSpot)
+        #expect(reservations == (takesSpot ? 1 : 0))
+        // Once answered, signing in again later reserves nothing.
+        #expect(await store.takeSpotAskedFor(huddlID: "coffee", account: account) == false)
+        #expect(reservations == (takesSpot ? 1 : 0))
+    }
+
     @Test("A waitlisted person can leave the waitlist")
     func leaveWaitlist() async {
         let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")

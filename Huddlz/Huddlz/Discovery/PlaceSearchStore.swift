@@ -23,9 +23,7 @@ final class PlaceSearchStore {
                 return
             }
             #endif
-            self.fetch = { request in
-                try await MKLocalSearch(request: request).start().mapItems
-            }
+            self.fetch = { try await PlaceSuggestions.places(for: $0) }
         }
     }
 

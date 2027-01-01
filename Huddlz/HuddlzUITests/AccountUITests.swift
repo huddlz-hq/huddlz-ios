@@ -23,7 +23,7 @@ final class AccountUITests: XCTestCase {
 
     func testSigningInReturnsToBrowsingAndShowsTheAccount() {
         let app = launch()
-        app.buttons["When: All upcoming"].tap()
+        app.buttons["When: Any day"].tap()
         app.buttons["This week"].tap()
         signIn(app)
         XCTAssertTrue(app.buttons["When: This week"].exists)
@@ -44,6 +44,8 @@ final class AccountUITests: XCTestCase {
         app.buttons["Delete account"].tap()
         XCTAssertTrue(app.staticTexts["Delete your account?"].waitForExistence(timeout: 5))
         app.secureTextFields["Password"].typeAfterFocusing("wrong-password\n")
+        XCTAssertTrue(app.staticTexts["Delete your account?"].exists, "The Return key must not delete anything")
+        app.buttons["Delete account"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["That password isn’t right."].waitForExistence(timeout: accountOperationTimeout))
         app.buttons["Keep my account"].tap()
         XCTAssertTrue(app.staticTexts["Our Neighbor"].waitForExistence(timeout: 5))
@@ -51,7 +53,7 @@ final class AccountUITests: XCTestCase {
         app.secureTextFields["Password"].typeAfterFocusing("sample-password")
         app.buttons["Delete account"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Your account was deleted."].waitForExistence(timeout: accountOperationTimeout))
-        XCTAssertTrue(app.textFields["Email"].exists)
+        XCTAssertTrue(app.buttons["Keep browsing"].exists)
         XCTAssertFalse(app.staticTexts["neighbor@example.com"].exists)
         app.terminate()
         app.launch()

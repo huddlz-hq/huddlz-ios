@@ -19,10 +19,11 @@ struct PasswordResetView: View {
                 }
                 if reset.didRequestReset {
                     Text("Follow the link to choose a new password on huddlz.com, then return here to sign in.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(HuddlStyle.metadata)
                 } else {
                     FormField("Email") {
-                        TextField("Email", text: $email)
+                        TextField("Email", text: $email, prompt: AccountView.emailHint)
+                            .accessibilityLabel("Email")
                             .textContentType(.username)
                             .keyboardType(.emailAddress)
                             .textInputAutocapitalization(.never)
@@ -35,13 +36,13 @@ struct PasswordResetView: View {
                     }
                     Button(action: send) {
                         Text("Send reset link")
-                            .font(.headline)
+                            .type(.strong)
                             .frame(maxWidth: .infinity, minHeight: 36)
                     }
                     .primaryAction()
                     .disabled(!canSend)
                     if reset.isSending { ProgressView("Sending…") }
-                    if let errorMessage = reset.errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
+                    if let errorMessage = reset.errorMessage { ProblemText(errorMessage) }
                 }
                 Button { dismiss() } label: {
                     Text("Back to sign in").sheetLink()

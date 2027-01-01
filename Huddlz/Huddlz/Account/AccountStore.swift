@@ -20,6 +20,8 @@ final class AccountStore {
     private(set) var savedCity: DiscoveryPlace?
     private(set) var isBusy = false
     private(set) var message: String?
+    /// True right after deleting the account, for a goodbye.
+    private(set) var hasJustLeft = false
     private(set) var canRetrySession = false
     /// False until the saved session has been checked once, so the first search can wait to run as this person.
     private(set) var hasCheckedSession = false
@@ -64,6 +66,7 @@ final class AccountStore {
         isBusy = true
         canRetrySession = false
         message = nil
+        hasJustLeft = false
         defer {
             isBusy = false
             hasCheckedSession = true
@@ -154,6 +157,10 @@ final class AccountStore {
 
     func agenda() async throws -> [AgendaEntry] {
         try await forCurrentUser { token in try await client.agenda(token: token) }
+    }
+
+    func attendees(huddlID: String) async throws -> [Attendee] {
+        try await forCurrentUser { token in try await client.attendees(huddlID: huddlID, token: token) }
     }
 
     func membership(groupID: String) async throws -> GroupMembershipStore.State {
@@ -258,6 +265,7 @@ final class AccountStore {
         guard !isBusy else { return }
         isBusy = true
         message = nil
+        hasJustLeft = false
         defer { isBusy = false }
         do {
             let token = try await tokens.load()
@@ -284,6 +292,7 @@ final class AccountStore {
         guard !isBusy, user != nil else { return nil }
         isBusy = true
         message = nil
+        hasJustLeft = false
         defer { isBusy = false }
         do {
             guard let token = try await tokens.load() else { throw AccountError.unauthorized }
@@ -305,19 +314,21 @@ final class AccountStore {
         user = nil
         canRetrySession = false
         try? await tokens.clear()
-        message = "Your account was deleted."
+        hasJustLeft = true
         return nil
     }
 
     func clearMessage() {
         guard !isBusy else { return }
         message = nil
+        hasJustLeft = false
     }
 
     func register(displayName: String, email: String, password: String, confirmation: String, legalAcceptance: Bool) async {
         guard !isBusy, legalAcceptance else { return }
         isBusy = true
         message = nil
+        hasJustLeft = false
         defer { isBusy = false }
         do {
             let session = try await client.register(displayName: displayName, email: email, password: password,
@@ -341,6 +352,7 @@ final class AccountStore {
         guard !isBusy else { return }
         isBusy = true
         message = nil
+        hasJustLeft = false
         defer { isBusy = false }
         do {
             let session = try await client.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
@@ -360,13 +372,15 @@ final class AccountStore {
     }
 }
 
-struct RegistrationPasswords {
-    var password = ""
-    var confirmation = ""
+struct NewPassword {
+    var text = ""
+    private var missing: Int { 8 - text.count }
 
+    var isReady: Bool { missing <= 0 }
+
+    /// What is left to do, once someone starts typing.
     var feedback: String? {
-        guard !confirmation.isEmpty else { return nil }
-        if password.count < 8 { return "Use at least 8 characters for your password." }
-        return password == confirmation ? nil : "The passwords don’t match."
+        guard !text.isEmpty, !isReady else { return nil }
+        return missing == 1 ? "One more character to go." : "\(missing) more characters to go."
     }
 }

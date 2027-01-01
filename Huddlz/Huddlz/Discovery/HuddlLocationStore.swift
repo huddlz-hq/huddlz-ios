@@ -6,6 +6,7 @@ import Observation
 final class HuddlLocationStore {
     let address: String
     private(set) var item: MKMapItem?
+    private(set) var isResolving = true
     private let fetch: (MKLocalSearch.Request) async throws -> [MKMapItem]
 
     init(address: String, fetch: ((MKLocalSearch.Request) async throws -> [MKMapItem])? = nil) {
@@ -25,6 +26,8 @@ final class HuddlLocationStore {
 
     func resolve() async {
         item = nil
+        isResolving = true
+        defer { isResolving = false }
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = address
         request.resultTypes = [.address, .pointOfInterest]

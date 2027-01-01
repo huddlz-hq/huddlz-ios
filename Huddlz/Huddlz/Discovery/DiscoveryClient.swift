@@ -3,6 +3,8 @@ import Foundation
 struct DiscoveryPage {
     let huddlz: [Huddl]
     let next: URL?
+    /// How many huddlz match in all, when the server says.
+    var total: Int?
 }
 
 struct DiscoveryClient {
@@ -36,13 +38,14 @@ struct DiscoveryClient {
     }
 
     /// A signed-in search passes the session token, so the server leaves out huddlz from blocked organizers.
-    func search(_ query: DiscoveryQuery, token: String? = nil) async throws -> DiscoveryPage {
+    func search(_ query: DiscoveryQuery, limit: Int = 20, token: String? = nil) async throws -> DiscoveryPage {
         var components = URLComponents(url: baseURL.appending(path: "api/json/huddlz"), resolvingAgainstBaseURL: false)!
         components.queryItems = [
             URLQueryItem(name: "date_filter", value: query.dates.rawValue),
             URLQueryItem(name: "search_time_zone", value: query.place?.timeZone ?? query.timeZone),
-            URLQueryItem(name: "page[limit]", value: "20")
-        ]
+            URLQueryItem(name: "page[limit]", value: String(limit)),
+            URLQueryItem(name: "page[count]", value: "true")
+        ] + Self.withGroup
         let text = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { components.queryItems?.append(URLQueryItem(name: "query", value: text)) }
         if let type = query.eventType { components.queryItems?.append(URLQueryItem(name: "event_type", value: type.rawValue)) }
@@ -60,24 +63,30 @@ struct DiscoveryClient {
         guard url.scheme == baseURL.scheme, url.host == baseURL.host, url.port == baseURL.port,
               url.path == baseURL.appending(path: "api/json/huddlz").path,
               url.user == nil, url.password == nil else { throw DiscoveryError.invalidResponse }
-        let document: PageDocument = try await get(url, token: token)
-        return DiscoveryPage(huddlz: document.data, next: document.links?.next)
+        return try await huddlz(at: url, token: token)
     }
+
+    private func huddlz(at url: URL, token: String?) async throws -> DiscoveryPage {
+        let document: PageDocument = try await get(url, token: token)
+        return DiscoveryPage(huddlz: document.data.map { $0.hosted(by: document.included) }, next: document.links?.next, total: document.meta?.page?.total)
+    }
+
+    /// Asks for each huddl's group along with it.
+    static let withGroup = [URLQueryItem(name: "include", value: "group"), URLQueryItem(name: "fields[group]", value: "name,slug")]
 
     func detail(id: Huddl.ID, token: String? = nil) async throws -> Huddl {
         var components = URLComponents(url: baseURL.appending(path: "api/json/huddlz").appending(component: id), resolvingAgainstBaseURL: false)!
-        components.queryItems = [
-            URLQueryItem(name: "include", value: "group"),
-            URLQueryItem(name: "fields[group]", value: "name,slug")
-        ]
+        components.queryItems = Self.withGroup
         let document: DetailDocument = try await get(components.url!, token: token)
-        var huddl = document.data
-        if let host = huddl.relationships?.group?.data, host.type == "group" {
-            let group = document.included?.first { $0.type == host.type && $0.id == host.id }?.attributes
-            huddl.hostName = group?.name
-            huddl.hostSlug = group?.slug
-        }
-        return huddl
+        return document.data.hosted(by: document.included)
+    }
+
+    /// What the organizers have told everyone since the huddl was announced, newest first.
+    func updates(id: Huddl.ID, token: String? = nil) async throws -> [HuddlUpdate] {
+        struct Document: Decodable { let data: [HuddlUpdate] }
+        let url = baseURL.appending(path: "api/json/huddl_updates/by_huddl").appending(queryItems: [URLQueryItem(name: "huddl_id", value: id)])
+        let document: Document = try await get(url, token: token)
+        return document.data.sorted { $0.attributes.sentAt > $1.attributes.sentAt }
     }
 
     func searchGroups(_ text: String) async throws -> GroupsPage {
@@ -115,8 +124,7 @@ struct DiscoveryClient {
               parameters.filter({ $0.name == "group_id" }).map(\.value) == [id] else {
             throw DiscoveryError.invalidResponse
         }
-        let document: PageDocument = try await get(url, token: token)
-        return DiscoveryPage(huddlz: document.data, next: document.links?.next)
+        return try await huddlz(at: url, token: token)
     }
 
     private struct GroupDocument: Decodable { let data: HostingGroup }
@@ -147,19 +155,49 @@ struct DiscoveryClient {
 
     private struct PageDocument: Decodable {
         let data: [Huddl]
+        let included: [IncludedGroup]?
         let links: Links?
+        let meta: Meta?
         struct Links: Decodable { let next: URL? }
+        struct Meta: Decodable {
+            let page: Page?
+            struct Page: Decodable { let total: Int? }
+        }
     }
     private struct DetailDocument: Decodable {
         let data: Huddl
-        let included: [IncludedResource]?
+        let included: [IncludedGroup]?
+    }
+}
 
-        struct IncludedResource: Decodable {
-            let type: String
-            let id: String
-            let attributes: Attributes?
-            struct Attributes: Decodable { let name: String?; let slug: String? }
-        }
+/// A group that came along with its huddlz.
+struct IncludedGroup: Decodable {
+    let type: String
+    let id: String
+    let attributes: Attributes?
+    struct Attributes: Decodable { let name: String?; let slug: String? }
+}
+
+extension Huddl {
+    func hosted(by groups: [IncludedGroup]?) -> Huddl {
+        guard let host = relationships?.group?.data, host.type == "group",
+              let group = groups?.first(where: { $0.type == host.type && $0.id == host.id })?.attributes else { return self }
+        var huddl = self
+        huddl.hostName = group.name
+        huddl.hostSlug = group.slug
+        return huddl
+    }
+}
+
+/// A note from the organizers to everyone at a huddl.
+struct HuddlUpdate: Decodable, Identifiable, Equatable {
+    let id: String
+    let attributes: Attributes
+
+    struct Attributes: Decodable, Equatable {
+        let authorName: String?
+        let body: String
+        let sentAt: Date
     }
 }
 

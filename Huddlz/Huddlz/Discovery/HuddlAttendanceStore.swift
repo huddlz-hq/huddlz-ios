@@ -11,6 +11,21 @@ final class HuddlAttendanceStore {
     private(set) var actionError: String?
     private(set) var offersWaitlist = false
     private var readRevision = UUID()
+    private var wantsSpot = false
+
+    /// Someone asked for a spot before signing in.
+    func askForSpot() { wantsSpot = true }
+
+    /// Takes the spot asked for, now that the person is signed in. Returns whether they got it.
+    func takeSpotAskedFor(huddlID: String, account: AccountStore) async -> Bool {
+        guard wantsSpot else { return false }
+        wantsSpot = false
+        guard let userID = account.user?.id else { return false }
+        if loadedUserID != userID || loadFailed { await load(huddlID: huddlID, account: account) }
+        guard attendance == AttendanceState.none else { return false }
+        await change(huddlID: huddlID, action: .reserve, account: account)
+        return attendance == .confirmed
+    }
 
     func clear() {
         readRevision = UUID()

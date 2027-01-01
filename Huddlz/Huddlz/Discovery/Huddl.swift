@@ -58,6 +58,11 @@ struct Huddl: Identifiable, Decodable, Hashable, Sendable {
         return address
     }
 
+    /// Whether people are there right now.
+    func isLive(at now: Date = .now) -> Bool {
+        attributes.startsAt <= now && now < attributes.endsAt && ["upcoming", "in_progress"].contains(attributes.status)
+    }
+
     var timeZone: TimeZone { TimeZone(identifier: attributes.timeZone) ?? .gmt }
 
     /// The huddl's page on huddlz.com, which lives under its group; unknown until the group's slug loads.
@@ -87,6 +92,14 @@ struct Huddl: Identifiable, Decodable, Hashable, Sendable {
     var startClock: String {
         attributes.startsAt.formatted(zoned.hour().minute())
     }
+
+    /// "9:00 AM CDT", or "Until 11:00 AM CDT" once it has started.
+    func clock(at now: Date = .now) -> String {
+        isLive(at: now) ? "Until \(endClock)" : "\(startClock) \(timeZoneLabel)"
+    }
+
+    /// "11:00 AM CDT".
+    var endClock: String { "\(attributes.endsAt.formatted(zoned.hour().minute())) \(timeZoneLabel)" }
 
     /// The start day in the huddl's zone, such as "Thursday, September 10".
     var dayTitle: String {
@@ -159,7 +172,7 @@ enum DiscoveryDates: String, CaseIterable, Identifiable, Sendable {
     var id: Self { self }
     var title: String {
         switch self {
-        case .upcoming: "All upcoming"
+        case .upcoming: "Any day"
         case .thisWeek: "This week"
         case .thisMonth: "This month"
         }
@@ -173,6 +186,17 @@ struct DiscoveryQuery: Equatable, Sendable {
     var timeZone = TimeZone.current.identifier
     var place: DiscoveryPlace?
     var distanceMiles = 25
+
+    /// What to change when nothing matches. Only what could be hiding something.
+    var advice: String {
+        var ideas: [String] = []
+        if !text.isEmpty { ideas.append("another search") }
+        if dates != .upcoming { ideas.append("any day") }
+        if eventType != nil { ideas.append("any type") }
+        // Online huddlz come up however far away they are.
+        if place != nil, eventType != .virtual { ideas.append("a wider distance") }
+        return ideas.isEmpty ? "Check back soon." : "Try \(ideas.formatted(.list(type: .or)))."
+    }
 }
 
 struct DiscoveryPlace: Equatable, Hashable, Sendable {
@@ -180,6 +204,13 @@ struct DiscoveryPlace: Equatable, Hashable, Sendable {
     let latitude: Double
     let longitude: Double
     let timeZone: String?
+
+    static let currentLocationName = "Current location"
+    private var isHere: Bool { name == Self.currentLocationName }
+    /// “Austin, TX”: a filter has no room for the country.
+    var chipName: String { name.split(separator: ",").prefix(2).joined(separator: ",") }
+    /// What the crowd spells for it: “Austin” for “Austin, TX, United States”.
+    var sign: String { isHere ? "near you" : String(name.prefix { $0 != "," }) }
 }
 
 extension JSONDecoder {
