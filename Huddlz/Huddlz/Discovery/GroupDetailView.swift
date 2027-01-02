@@ -95,7 +95,8 @@ struct GroupDetailView: View {
     }
 
     private func page(_ group: HostingGroup) -> some View {
-        LazyVStack(alignment: .leading, spacing: 20) {
+        // Not lazy, for the same reason as BandPage.
+        VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .bottom, spacing: 14) {
                 // The house stands on the edge of the page, like a picture propped on a shelf.
                 house(group)
@@ -139,7 +140,7 @@ struct GroupDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .surfaceCard()
             }
-            LazyVStack(spacing: 10) {
+            VStack(spacing: 10) {
                 ForEach(huddlz) { huddl in
                     NavigationLink { HuddlDetailView(id: huddl.id, listed: huddl) } label: { HuddlCard(huddl: huddl, showsGroup: false) }
                         .buttonStyle(CardButtonStyle())

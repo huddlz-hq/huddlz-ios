@@ -200,6 +200,13 @@ class RegistrationUITestCase: XCTestCase {
         if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 5) {
             app.buttons["Close"].tap()
         }
-        password.typeAfterFocusing("sample-password\n")
+        let secret = "sample-password"
+        password.typeAfterFocusing(secret)
+        // On a busy machine the offer can come up blank and swallow what is typed. It is gone by the second try.
+        if (password.value as? String)?.count != secret.count {
+            password.typeAfterFocusing(String(repeating: XCUIKeyboardKey.delete.rawValue, count: secret.count) + secret)
+        }
+        XCTAssertEqual((password.value as? String)?.count, secret.count, "The password was not typed in full")
+        password.typeText("\n")
     }
 }

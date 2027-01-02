@@ -9,6 +9,11 @@ import SwiftUI
 
 @main
 struct HuddlzApp: App {
+    init() {
+        // The usual gray spinner fades into the bright ground at the top of the tabs.
+        UIRefreshControl.appearance().tintColor = UIColor(HuddlStyle.onGround)
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

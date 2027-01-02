@@ -48,7 +48,7 @@ struct GroupsView: View {
                 RelatedSearch(destination: "huddlz", text: search, perform: searchHuddlz)
                 if mine {
                     SignedInContent(title: "Sign in to see your groups", kind: .camp,
-                                    description: "Groups you join will appear here.", showsScene: false) { LazyVStack(spacing: 0) { list } }
+                                    description: "Groups you join will appear here.", showsScene: false) { VStack(spacing: 0) { list } }
                 } else {
                     list
                 }
@@ -69,7 +69,7 @@ struct GroupsView: View {
                 guard account.hasCheckedSession else { return }
                 await street.load(token: await account.browsingToken())
             }
-            .refreshable {
+            .refreshes {
                 if !mine { await store.search(search) }
                 await memberships.loadMemberships(account: account)
                 await street.load(token: await account.browsingToken())

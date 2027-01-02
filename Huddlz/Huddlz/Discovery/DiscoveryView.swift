@@ -79,7 +79,7 @@ struct DiscoveryView: View {
                 badgeRefresh = UUID()
             }
         }
-        .refreshable {
+        .refreshes {
             await refresh()
             plaza.cheer()
         }
@@ -370,7 +370,7 @@ private struct SearchRequest: Equatable {
     let isReady: Bool
 }
 
-// Keep pagination triggers outside the lazy scroll stack so scroll visibility updates do not rebuild Discover.
+// Keep pagination triggers outside the list so scroll visibility updates do not rebuild Discover.
 private struct DiscoveryPaginationLoader: View {
     let store: DiscoveryStore
     let visibility: DiscoveryScrollVisibility

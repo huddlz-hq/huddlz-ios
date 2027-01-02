@@ -157,15 +157,16 @@ final class DiscoveryPagingUITests: DiscoveryUITestCase {
             return brightness.max()! - brightness.min()!
         }
         // The headline moves down and leaves the spinner. The plaza's soft shadows are fainter than either.
-        let refreshing = captured.withLock { $0 }.compactMap(UIImage.init(data:)).first {
-            contrast(in: clearedRowRegion, of: $0) < 200 && contrast(in: region, of: $0) > 100
+        let refreshing = captured.withLock { $0 }.compactMap(UIImage.init(data:)).filter {
+            contrast(in: clearedRowRegion, of: $0) < 200 && contrast(in: region, of: $0) > 200
         }
-        if let refreshing {
-            let attachment = XCTAttachment(image: refreshing)
+        for image in refreshing {
+            let attachment = XCTAttachment(image: image)
             attachment.lifetime = .keepAlways
             add(attachment)
         }
-        XCTAssertNotNil(refreshing, "The first row must shift down and the native spinner show while refreshing")
+        // One sighting could be the pull itself. The spinner has to stay, and stay easy to see, until the answer comes.
+        XCTAssertGreaterThan(refreshing.count, 3, "The first row must shift down and the native spinner show while refreshing")
         XCTAssertTrue(app.buttons["huddl-hike"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.textFields["Search huddlz"].exists)
     }

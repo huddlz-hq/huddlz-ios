@@ -57,7 +57,7 @@ struct AgendaView: View {
             .task(id: RequestID(userID: account.user?.id, retry: retry, attendanceRevision: account.attendanceRevision)) {
                 await store.load(account: account)
             }
-            .refreshable { await store.load(account: account) }
+            .refreshes { await store.load(account: account) }
         }
     }
 

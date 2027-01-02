@@ -15,36 +15,47 @@ struct BandPage<Backdrop: View, Band: View, Pinned: View, Content: View>: View {
     var body: some View {
         GeometryReader { page in
             ScrollView {
-                LazyVStack(spacing: 0, pinnedViews: typeSize.isAccessibilitySize ? [] : .sectionHeaders) {
+                // Not a lazy stack. Its guesses at the height of rows it has not drawn can keep it laying itself out forever, which freezes the app.
+                VStack(spacing: 0) {
                     band()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { scroll.bandHeight = $0 }
-                    Section {
-                        content()
-                            .padding(.horizontal, 16)
-                            .frame(maxWidth: 672)
-                    } header: {
-                        pinned()
-                            .frame(maxWidth: 672)
-                            .frame(maxWidth: .infinity)
-                            .background { PinnedGround(scroll: scroll, top: page.safeAreaInsets.top) }
-                    }
+                    pinned()
+                        .frame(maxWidth: 672)
+                        .frame(maxWidth: .infinity)
+                        .background { PinnedGround(scroll: scroll, top: page.safeAreaInsets.top) }
+                        // Very large words need the room, so there it scrolls away with the rest.
+                        .visualEffect { [pins = !typeSize.isAccessibilitySize] row, place in
+                            row.offset(y: pins ? max(0, -place.frame(in: .scrollView).minY) : 0)
+                        }
+                        .zIndex(1)
+                    content()
+                        .padding(.horizontal, 16)
+                        .frame(maxWidth: 672)
                 }
                 .padding(.bottom, 24)
                 .coordinateSpace(.named(BandPageSpace.content))
                 // A short list still fills the sheet.
                 .frame(minHeight: page.size.height, alignment: .top)
             }
+            // Measured from the top of the page rather than the scroll view's own inset, which grows while it refreshes.
+            .onScrollGeometryChange(for: CGFloat.self) { [top = page.safeAreaInsets.top] in $0.contentOffset.y + top } action: { _, y in scroll.y = y }
             .background { BandGround(ground: HuddlStyle.plazaGround(colorScheme), scroll: scroll, top: page.safeAreaInsets.top, backdrop: backdrop).ignoresSafeArea() }
             .overlay(alignment: .top) { StatusShade(scroll: scroll, height: page.safeAreaInsets.top).ignoresSafeArea() }
         }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in scroll.y = y }
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .scrollEdgeEffectHidden(true, for: .top)
         .scrollDismissesKeyboard(.immediately)
         // A large title would take the refresh spinner into the bar, and hide it too.
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+extension View {
+    /// Pulling down refreshes the page. SwiftUI cancels a refresh when the page redraws during it, so this one runs on its own.
+    func refreshes(_ refresh: @escaping @MainActor () async -> Void) -> some View {
+        refreshable { await Task { await refresh() }.value }
     }
 }
 
@@ -79,6 +90,12 @@ private struct BandGround<Backdrop: View>: View {
             if !scroll.isPinned {
                 backdrop()
                     .frame(height: top + scroll.bandHeight + sheetCorner)
+                    // Keeps the clock readable, and softens the edge that shows when the page is pulled down.
+                    .overlay(alignment: .top) {
+                        LinearGradient(stops: [.init(color: ground, location: 0), .init(color: ground.opacity(0.86), location: 0.7), .init(color: ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                            .frame(height: top + 20)
+                            .allowsHitTesting(false)
+                    }
                     .offset(y: scroll.y > 0 ? -scroll.y * 0.5 : -scroll.y)
             }
             UnevenRoundedRectangle(topLeadingRadius: sheetCorner, topTrailingRadius: sheetCorner)
@@ -168,8 +185,8 @@ struct BandHeader: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
-        // People crossing the plaza pass behind the words, not through them.
-        .background { HuddlStyle.plazaGround(colorScheme).opacity(0.86).blur(radius: 8).padding(.horizontal, -40).padding(.top, -80).padding(.bottom, -6).accessibilityHidden(true) }
+        // People crossing the plaza pass behind the words, not through them. Any higher and this would hide the refresh spinner.
+        .background { HuddlStyle.plazaGround(colorScheme).opacity(0.86).blur(radius: 8).padding(.horizontal, -40).padding(.bottom, -6).accessibilityHidden(true) }
     }
 }
 
