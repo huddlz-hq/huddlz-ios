@@ -13,6 +13,10 @@ final class GroupsStore {
     private(set) var isLoadingMore = false
     private(set) var moreFailed = false
     private var revision = UUID()
+    /// What the groups on screen answer.
+    private var loaded: Question?
+
+    private enum Question: Equatable { case memberships(of: String), search(String) }
 
     private let client: DiscoveryClient
 
@@ -23,6 +27,7 @@ final class GroupsStore {
     func clear() {
         revision = UUID()
         groups = []
+        loaded = nil
         nextPage = nil
         loadedUserID = nil
         isLoading = false
@@ -33,13 +38,13 @@ final class GroupsStore {
 
     func load(account: AccountStore) async {
         guard let userID = account.user?.id else { clear(); return }
-        await loadPage(userID: userID) { try await account.groups() }
+        await loadPage(.memberships(of: userID)) { try await account.groups() }
     }
 
     // Membership search must include groups beyond the first page.
     func loadMemberships(account: AccountStore) async {
         guard let userID = account.user?.id else { clear(); return }
-        await loadPage(userID: userID) {
+        await loadPage(.memberships(of: userID)) {
             var page = try await account.groups()
             var rows = page.groups
             var ids = Set(rows.map(\.id))
@@ -59,14 +64,25 @@ final class GroupsStore {
         return term.isEmpty ? groups : groups.filter { $0.attributes.name.localizedStandardContains(term) }
     }
 
-    func search(_ text: String) async {
-        await loadPage(userID: nil) { try await client.searchGroups(text) }
+    /// Coming back to the same groups leaves them as they were.
+    func browse(_ text: String) async {
+        guard loaded != .search(text) else { return }
+        await search(text)
     }
 
-    private func loadPage(userID: String?, fetch: () async throws -> GroupsPage) async {
-        clear()
-        let request = revision
+    func search(_ text: String) async {
+        await loadPage(.search(text)) { try await client.searchGroups(text) }
+    }
+
+    private func loadPage(_ question: Question, fetch: () async throws -> GroupsPage) async {
+        // Asking again keeps the groups in view until the answer comes.
+        if loaded != question { clear() }
+        let userID: String? = if case .memberships(let id) = question { id } else { nil }
+        let request = UUID()
+        revision = request
         isLoading = true
+        isLoadingMore = false
+        moreFailed = false
         defer { if request == revision { isLoading = false } }
         do {
             let page = try await fetch()
@@ -74,10 +90,13 @@ final class GroupsStore {
             groups = page.groups
             nextPage = page.next
             loadedUserID = userID
+            loaded = question
+            loadFailed = false
         } catch is CancellationError {
             return
         } catch {
             guard request == revision, !Task.isCancelled else { return }
+            clear()
             loadFailed = true
             loadedUserID = userID
         }

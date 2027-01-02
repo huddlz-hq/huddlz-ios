@@ -7,7 +7,7 @@ enum AttendanceState: String, Decodable {
         switch self {
         case .confirmed: "You’re going"
         case .waitlisted: "You’re on the waitlist"
-        case .none: "You haven’t RSVP’d"
+        case .none: "Are you in?"
         }
     }
 

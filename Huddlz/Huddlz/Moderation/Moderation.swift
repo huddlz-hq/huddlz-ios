@@ -72,7 +72,7 @@ extension ModerationSubject {
     }
 
     var blockExplanation: String {
-        "You won’t see huddlz they organize when you search or browse groups. They won’t be told. You can unblock them from your account."
+        "You won’t see huddlz they organize when you search or browse groups. Any you’re going to stay on your agenda. They won’t be told. You can unblock them from your account."
     }
 
     var blockRefused: String {
@@ -106,20 +106,25 @@ enum ModerationNotice: Equatable {
     case failed(String)
 }
 
+/// The same choices, in the same words, as the website.
 enum ReportReason: String, CaseIterable, Identifiable {
-    case spam, other
+    case threat, harassment, spam, other
 
     var id: Self { self }
     var title: String {
         switch self {
-        case .spam: "Spam or advertising"
-        case .other: "Other"
+        case .threat: "Threat or safety"
+        case .harassment: "Harassment or hate"
+        case .spam: "Spam or scam"
+        case .other: "Something else"
         }
     }
     var detail: String {
         switch self {
-        case .spam: "Promotions, coin listings, affiliate links, fake huddlz."
-        case .other: "Anything else huddlz staff should look at."
+        case .threat: "Someone could get hurt, or a child is at risk. In danger now? Call emergency services."
+        case .harassment: "Insults, bullying, or going after someone for who they are."
+        case .spam: "Advertising, fake links, or asking for money or passwords."
+        case .other: "Anything else that doesn’t belong here."
         }
     }
 }

@@ -4,15 +4,9 @@ struct GroupMembershipView: View {
     let group: HostingGroup
     @Environment(AccountStore.self) private var account
     @Environment(\.dismiss) private var dismiss
-    @State private var membership: GroupMembershipStore
+    let membership: GroupMembershipStore
     @Binding var showAccount: Bool
     @State private var confirmLeave = false
-
-    init(group: HostingGroup, showAccount: Binding<Bool>) {
-        _showAccount = showAccount
-        self.group = group
-        _membership = State(initialValue: GroupMembershipStore(groupID: group.id))
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -24,12 +18,12 @@ struct GroupMembershipView: View {
                         else { Task { await membership.join(account: account) } }
                     } label: {
                         Label(account.user == nil ? "Sign in to join" : "Join group", systemImage: "person.badge.plus")
-                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .frame(maxWidth: .infinity)
                     }
                     .primaryAction()
                 }
             case .owner:
-                Label("You own this group", systemImage: "person.crop.circle.badge.checkmark")
+                Label("You own this group", systemImage: "key.fill").type(.strong).foregroundStyle(HuddlStyle.text)
             case .member:
                 ViewThatFits {
                     HStack { memberLabel.fixedSize(); Spacer(); leaveButton.fixedSize() }
@@ -38,26 +32,27 @@ struct GroupMembershipView: View {
             case .checking:
                 ProgressView("Checking membership…")
             case .unavailable:
-                Text("Couldn’t check your membership.").foregroundStyle(.secondary)
-                Button("Try again") { Task { await membership.load(account: account) } }.buttonStyle(.bordered)
+                Text("Couldn’t check your membership.").foregroundStyle(HuddlStyle.metadata)
+                Button("Try again") { Task { await membership.load(account: account) } }.quietAction()
             }
             if membership.isChanging { ProgressView("Updating membership…") }
             if let message = membership.errorMessage {
-                Text(message).font(.footnote).foregroundStyle(.secondary)
+                ProblemText(message)
             }
         }
         .disabled(membership.isChanging)
-        .task { await membership.load(account: account) }
+        .task(id: account.user?.id) { await membership.load(account: account) }
     }
 
     private var memberLabel: some View {
         Label("You’re a member", systemImage: "checkmark.circle.fill")
-            .foregroundStyle(HuddlStyle.accent)
+            .type(.strong)
+            .foregroundStyle(HuddlStyle.success)
     }
 
     private var leaveButton: some View {
         Button("Leave group") { confirmLeave = true }
-            .buttonStyle(.bordered)
+            .quietAction()
             .confirmationDialog("Leave \(group.attributes.name)?", isPresented: $confirmLeave, titleVisibility: .visible) {
                 Button("Leave group", role: .destructive) {
                     Task {

@@ -1,10 +1,15 @@
 import SwiftUI
 
 struct AccountView: View {
+    /// What signing in is for, such as "Coffee with neighbors".
+    var going: String?
+    @AppStorage("hasSignedIn") private var hasSignedIn = false
     @Environment(AccountStore.self) private var account
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric private var iconWidth: CGFloat = 20
     @State private var email = ""
+    @State private var newName = ""
     @State private var password = ""
     @State private var showsPassword = false
     @State private var isResettingPassword = false
@@ -20,26 +25,18 @@ struct AccountView: View {
 
     var body: some View {
         if isChoosingHome, account.user != nil {
-            SignupLocationView { dismiss() }
+            SignupLocationView(going: going) { dismiss() }
         } else {
             accountContent
         }
     }
 
     private var accountContent: some View {
-        ScrollView {
+        PlazaSheet(title: title, subtitle: subtitle, word: word) {
+            CloseButton(label: "Close account", background: HuddlStyle.surface) { dismiss() }
+                .disabled(account.isBusy)
+        } content: {
             VStack(alignment: .leading, spacing: account.user == nil ? 22 : 16) {
-                SheetHeader(title: title, subtitle: subtitle) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.body.weight(.semibold))
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Close account")
-                    .disabled(account.isBusy)
-                }
                 if let user = account.user {
                     identity(user)
                     VStack(spacing: 0) {
@@ -53,28 +50,28 @@ struct AccountView: View {
                     .disabled(account.isBusy)
                     Button { Task { await account.signOut() } } label: {
                         Text("Sign out")
-                            .font(.headline)
+                            .type(.strong)
                             .frame(maxWidth: .infinity, minHeight: 36)
                     }
-                    .buttonStyle(.bordered)
+                    .quietAction()
                     .disabled(account.isBusy)
                 } else if isRegistering {
-                    RegistrationForm(email: $email, onSuccess: { isChoosingHome = true }, onSignIn: {
+                    RegistrationForm(displayName: $newName, email: $email, onSuccess: { isChoosingHome = true }, onSignIn: {
                         account.clearMessage()
                         isRegistering = false
                     })
+                } else if account.hasJustLeft {
+                    Button { dismiss() } label: { Text("Keep browsing").frame(maxWidth: .infinity) }.primaryAction()
                 } else {
                     signInForm
                 }
                 if account.isBusy && !isRegistering { ProgressView("Please wait…") }
                 if account.canRetrySession {
                     Button("Try checking account again") { Task { await account.restore() } }
-                        .buttonStyle(.bordered)
+                        .quietAction()
                         .disabled(account.isBusy)
                 }
-                if !isRegistering, let message = account.message {
-                    Text(message).foregroundStyle(.secondary)
-                }
+                if !isRegistering, let message = account.message { ProblemText(message) }
                 if !isRegistering {
                     supportAndLegalLinks
                 }
@@ -85,16 +82,11 @@ struct AccountView: View {
                     .disabled(account.isBusy)
                 }
             }
-            .padding(24)
-            .padding(.top, 12)
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity)
-            // The reset sheet stacks on this one; its fields must not be read (or tapped) through it.
-            .accessibilityHidden(isResettingPassword || isDeletingAccount || showsBlockedPeople || editCity || editName)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .presentationBackground(HuddlStyle.background)
-        .presentationDetents(dynamicTypeSize.isAccessibilitySize || isRegistering ? [.large] : [.height(account.user == nil ? 760 : 740), .large])
+        // The reset sheet stacks on this one; its fields must not be read (or tapped) through it.
+        .accessibilityHidden(isResettingPassword || isDeletingAccount || showsBlockedPeople || editCity || editName)
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(account.isBusy)
         .sheet(isPresented: $isResettingPassword) { PasswordResetView(email: $email) }
@@ -106,7 +98,12 @@ struct AccountView: View {
         .sheet(isPresented: $editCity) {
             SignupLocationView(editing: true) { editCity = false }
         }
+        // A goodbye is said once.
+        .onDisappear { account.clearMessage() }
+        // Someone new here with somewhere to be needs an account, not a sign-in form.
+        .onAppear { if going != nil, !hasSignedIn, account.user == nil { isRegistering = true } }
         .onChange(of: account.user?.id) {
+            if account.user != nil { hasSignedIn = true }
             editName = false
             editCity = false
         }
@@ -116,18 +113,29 @@ struct AccountView: View {
     }
 
     private var title: String {
-        account.user != nil ? "Your account" : (isRegistering ? "Create your account" : "Welcome back")
+        if account.hasJustLeft { return "Your account was deleted." }
+        return account.user != nil ? "Your account" : (isRegistering ? "Create your account" : "Welcome back")
+    }
+
+    /// What the crowd spells: your first name, even as you type it.
+    private var word: String {
+        if account.hasJustLeft { return "bye" }
+        let name = account.user?.displayName ?? (isRegistering ? newName : "")
+        return name.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "hi"
     }
 
     private var subtitle: String {
-        account.user != nil ? "You’re signed in." : (isRegistering ? "Find your people. Join a huddl." : "Sign in to huddlz")
+        if account.hasJustLeft { return "Thanks for coming." }
+        return account.user != nil ? "You’re signed in." : going.map { isRegistering ? "Join huddlz to go to \($0)." : "Sign in to go to \($0)." }
+            ?? (isRegistering ? "Find your people. Join a huddl." : "Sign in to huddlz")
     }
 
     private var signInForm: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 14) {
                 FormField("Email") {
-                    TextField("Email", text: $email)
+                    TextField("Email", text: $email, prompt: Self.emailHint)
+                        .accessibilityLabel("Email")
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
                         .focused($focusedField, equals: .email)
@@ -136,36 +144,13 @@ struct AccountView: View {
                         .formFieldWell()
                 }
                 FormField("Password") {
-                    HStack(spacing: 0) {
-                        Group {
-                            if showsPassword {
-                                TextField("Password", text: $password)
-                                    .focused($focusedField, equals: .visiblePassword)
-                            } else {
-                                SecureField("Password", text: $password)
-                                    .focused($focusedField, equals: .password)
-                            }
-                        }
-                        .textContentType(.password)
-                        .submitLabel(.go)
-                        .onSubmit { signIn() }
-                        Button {
-                            showsPassword.toggle()
-                            focusedField = showsPassword ? .visiblePassword : .password
-                        } label: {
-                            Image(systemName: showsPassword ? "eye.slash" : "eye")
-                                .foregroundStyle(.secondary)
-                                .frame(width: 44, height: 52)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(showsPassword ? "Hide password" : "Show password")
-                    }
-                    .formFieldWell(trailingInset: 4)
+                    PasswordField(text: $password, isShown: $showsPassword, content: .password, submit: .go,
+                                  focus: $focusedField, hidden: .password, shown: .visiblePassword, onSubmit: signIn)
                 }
             }
             Button(action: signIn) {
                 Text("Sign in")
-                    .font(.headline)
+                    .type(.strong)
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
             .primaryAction()
@@ -195,6 +180,8 @@ struct AccountView: View {
         .disabled(account.isBusy)
     }
 
+    static let emailHint = Text(verbatim: "you@example.com").foregroundStyle(HuddlStyle.metadata)
+
     private var canSignIn: Bool {
         !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty && !account.isBusy
     }
@@ -204,18 +191,21 @@ struct AccountView: View {
         return HStack(spacing: 12) {
             if !dynamicTypeSize.isAccessibilitySize { AccountAvatar(user: user, size: 54) }
             VStack(alignment: .leading, spacing: 4) {
-                if !name.isEmpty { Text(name).font(.title3.bold()) }
-                Text(user.email).font(.subheadline).foregroundStyle(.secondary)
+                if !name.isEmpty { Text(name).type(.section) }
+                Text(user.email).type(.small).foregroundStyle(HuddlStyle.metadata)
             }
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             Button { editName = true } label: {
                 Label("Edit display name", systemImage: "pencil")
                     .labelStyle(.iconOnly)
-                    .frame(width: 30, height: 32)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(HuddlStyle.text)
+                    .frame(width: 44, height: 44)
+                    .overlay { Circle().strokeBorder(HuddlStyle.lineStrong, lineWidth: 1.5) }
+                    .contentShape(.circle)
             }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.circle)
+            .buttonStyle(CardButtonStyle())
             .disabled(account.isBusy)
         }
         .padding(16)
@@ -225,13 +215,20 @@ struct AccountView: View {
     private func accountRow(_ title: String, symbol: String, value: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Label(title, systemImage: symbol)
-                    .font(.subheadline.weight(.medium))
-                    .layoutPriority(1)
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Label(title, systemImage: symbol).type(.smallStrong).labelReservedIconWidth(iconWidth)
+                        Spacer(minLength: 8)
+                        if let value { Text(value).type(.small).foregroundStyle(HuddlStyle.metadata) }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(title, systemImage: symbol).type(.smallStrong).labelReservedIconWidth(iconWidth)
+                        if let value { Text(value).type(.small).foregroundStyle(HuddlStyle.metadata) }
+                    }
+                }
                 Spacer(minLength: 8)
-                if let value { Text(value).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
                 Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                    .type(.tinyStrong)
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
@@ -260,11 +257,11 @@ struct AccountView: View {
         Link(destination: URL(string: "https://huddlz.com/" + path)!) {
             HStack {
                 Text(title)
-                    .font(.subheadline.weight(.medium))
+                    .type(.smallStrong)
                     .foregroundStyle(.primary)
                 Spacer(minLength: 8)
                 Image(systemName: "arrow.up.forward")
-                    .font(.footnote.weight(.semibold))
+                    .type(.tinyStrong)
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }

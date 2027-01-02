@@ -64,6 +64,20 @@ struct ModerationBehaviorTests {
         #expect(reports.last as? [String: String] == [key: subject.id, "reason": "other"])
     }
 
+    @Test("Someone can say it is a threat or harassment, not only spam, and huddlz staff get that reason")
+    func everyReasonReachesStaff() async throws {
+        var reasons: [String] = []
+        let (account, tokens) = await signedIn { request in
+            guard request.url?.path.hasPrefix("/api/json/account_reports") == true else { return nil }
+            reasons.append(try #require(try sent(request)["reason"] as? String))
+            return HTTPFixture.response(request, body: "", status: 201)
+        }
+        defer { Task { try? await tokens.clear() } }
+        let store = ModerationStore(subject: .huddl("coffee"))
+        for reason in ReportReason.allCases { #expect(await store.report(reason: reason, details: "", account: account)) }
+        #expect(reasons == ["threat", "harassment", "spam", "other"])
+    }
+
     @Test("A report needs a reason and details the server will keep")
     func reportNeedsAReasonAndDetailsThatFit() async throws {
         var attempts = 0
@@ -662,6 +676,25 @@ struct ModerationBehaviorTests {
         #expect(authorizations.last == "Bearer fixture-token")
     }
 
+    @Test("Joining a group keeps its huddlz on the page while members-only ones are added")
+    func joiningKeepsTheList() async {
+        var lists = 0
+        var shownWhileLoading = -1
+        var store: GroupDetailStore!
+        store = GroupDetailStore(id: "neighbors", client: DiscoveryClient { request in
+            guard request.url?.path == "/api/json/huddlz/by_group" else {
+                return HTTPFixture.response(request, body: Self.group)
+            }
+            lists += 1
+            if lists == 2 { shownWhileLoading = await MainActor.run { store.hasLoadedHuddlz ? store.huddlz.count : 0 } }
+            return HTTPFixture.response(request, body: HTTPFixture.page(lists == 1 ? [HTTPFixture.coffee] : [HTTPFixture.coffee, HTTPFixture.hike]))
+        })
+        await store.load(token: "fixture-token")
+        await store.reloadHuddlz(token: "fixture-token", keepsList: true)
+        #expect(shownWhileLoading == 1)
+        #expect(store.huddlz.map(\.id) == ["coffee", "hike"])
+    }
+
     @Test("A batch that lands after a block can’t put the blocked organizer’s huddlz back on a group page")
     func lateGroupBatchStaysOut() async {
         let pending = PendingHTTPResponse()
@@ -787,6 +820,20 @@ struct ModerationBehaviorTests {
         #expect(store.huddl == nil)
         #expect(store.errorMessage == "This huddl is no longer available.")
         #expect(authorizations == ["Bearer member-token", nil])
+    }
+
+    @Test("A huddl opened from a list is on screen at once, then catches up, and goes if it is gone", arguments: [200, 404])
+    func huddlOpensFromItsCard(status: Int) async throws {
+        let pending = PendingHTTPResponse()
+        let listed = try await DiscoveryClient { request in HTTPFixture.response(request, body: "{\"data\":\(HTTPFixture.coffee)}") }.detail(id: "coffee")
+        let store = HuddlDetailStore(id: "coffee", listed: listed, client: DiscoveryClient { try await pending.fetch($0) })
+        #expect(store.huddl?.title == "Coffee with neighbors")
+        let loading = Task { await store.load(token: "member-token") }
+        await pending.waitUntilRequested()
+        #expect(store.huddl?.title == "Coffee with neighbors")
+        pending.finish(body: status == 200 ? "{\"data\":\(HTTPFixture.coffee.replacingOccurrences(of: "Coffee with neighbors", with: "Coffee and cake"))}" : "{}", status: status)
+        await loading.value
+        #expect(store.huddl?.title == (status == 200 ? "Coffee and cake" : nil))
     }
 
     @Test("Signing in on a public huddl keeps it on screen while reloading so sign-up stays open")

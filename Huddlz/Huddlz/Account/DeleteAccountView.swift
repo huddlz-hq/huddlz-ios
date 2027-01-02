@@ -4,6 +4,7 @@ struct DeleteAccountView: View {
     @Environment(AccountStore.self) private var account
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric private var iconWidth: CGFloat = 20
     @State private var password = ""
     @State private var errorMessage: String?
     @FocusState private var isPasswordFocused: Bool
@@ -14,28 +15,34 @@ struct DeleteAccountView: View {
                 SheetHeader(title: "Delete your account?", subtitle: "This can’t be undone.") {
                     EmptyView()
                 }
-                Text(Self.consequences)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Self.consequences, id: \.text) { one in
+                        Label { Text(one.text).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: one.symbol).foregroundStyle(HuddlStyle.text) }
+                            .type(.small)
+                            .foregroundStyle(HuddlStyle.soft)
+                            .labelReservedIconWidth(iconWidth)
+                    }
+                }
                 FormField("Password") {
-                    SecureField("Password", text: $password)
+                    SecureField("Password", text: $password, prompt: Text(verbatim: ""))
+                        .accessibilityLabel("Password")
                         .textContentType(.password)
                         .focused($isPasswordFocused)
+                        // Return only puts the keyboard away. Deleting takes a tap on the button that says so.
                         .submitLabel(.done)
-                        .onSubmit { delete() }
                         .formFieldWell()
                         .disabled(account.isBusy)
                 }
                 Button(role: .destructive, action: delete) {
                     Text("Delete account")
-                        .font(.headline)
+                        .type(.strong)
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.red)
                 .disabled(!canDelete)
                 if account.isBusy { ProgressView("Deleting…") }
-                if let errorMessage { Text(errorMessage).foregroundStyle(.secondary) }
+                if let errorMessage { ProblemText(errorMessage) }
                 Button { dismiss() } label: {
                     Text("Keep my account").sheetLink()
                 }
@@ -54,7 +61,12 @@ struct DeleteAccountView: View {
         .interactiveDismissDisabled(account.isBusy)
     }
 
-    static let consequences = "Your name, email, photo, and API keys are removed, and you leave your groups and give up your upcoming RSVPs. Groups you own are archived and their upcoming huddlz cancelled. Archived groups keep their name, description, photos, and past huddlz for members. Past huddlz show you as “Deleted member.” Enter your password to confirm."
+    private static let consequences: [(symbol: String, text: String)] = [
+        ("person.slash", "Your name, email, photo and any API keys are removed."),
+        ("calendar.badge.minus", "You give up your upcoming RSVPs and leave your groups."),
+        ("house", "Groups you own are archived and their upcoming huddlz are cancelled. Members keep the group’s page and past huddlz."),
+        ("clock.arrow.circlepath", "Past huddlz show you as “Deleted member.”"),
+    ]
 
     private var canDelete: Bool { !password.isEmpty && !account.isBusy }
 

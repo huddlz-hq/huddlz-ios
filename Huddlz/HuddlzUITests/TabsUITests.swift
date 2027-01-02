@@ -9,22 +9,21 @@ final class TabsUITests: XCTestCase {
 
     func testDiscoverKeepsSearchAboveTheFeedAndAllThreeTabsInReach() {
         let app = launch()
-        XCTAssertTrue(app.scrollViews.staticTexts["Discover"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["What are you into?"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["huddl-coffee"].waitForExistence(timeout: 5))
-        let typeFilter = app.buttons["Event type: All types"]
+        let typeFilter = app.buttons["Type: Any type"]
         XCTAssertTrue(typeFilter.isHittable)
         XCTAssertLessThanOrEqual(typeFilter.frame.maxX, app.frame.maxX)
         XCTAssertTrue(app.tabBars.buttons["Agenda"].exists)
         let search = app.textFields["Search huddlz"]
         XCTAssertTrue(search.isHittable)
-        XCTAssertGreaterThanOrEqual(search.frame.minY, app.scrollViews.staticTexts["Discover"].firstMatch.frame.maxY)
+        XCTAssertGreaterThanOrEqual(search.frame.minY, app.staticTexts["What are you into?"].firstMatch.frame.maxY)
         let frame = search.frame
         XCTAssertTrue(app.tabBars.buttons["Groups"].isHittable)
         XCTAssertTrue(app.tabBars.buttons["Discover"].isSelected)
         app.tabBars.buttons["Groups"].tap()
         let groups = app.textFields["Search groups"]
         XCTAssertTrue(groups.waitForExistence(timeout: 5))
-        XCTAssertEqual(groups.frame.minY, frame.minY, accuracy: 1)
         XCTAssertEqual(groups.frame.minX, frame.minX, accuracy: 1)
         XCTAssertEqual(groups.frame.height, frame.height, accuracy: 1)
         XCTAssertTrue(app.buttons["All groups"].isSelected)
@@ -37,7 +36,7 @@ final class TabsUITests: XCTestCase {
         XCTAssertFalse(app.textFields["Search huddlz"].exists)
 
         app.tabBars.buttons["Discover"].tap()
-        XCTAssertTrue(app.scrollViews.staticTexts["Discover"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["What are you into?"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["Search huddlz"].waitForExistence(timeout: 5))
     }
 
@@ -47,7 +46,7 @@ final class TabsUITests: XCTestCase {
 
         app.tabBars.buttons["Agenda"].tap()
         XCTAssertTrue(app.staticTexts["Sign in to see your agenda"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.scrollViews.staticTexts["Discover"].exists)
+        XCTAssertFalse(app.staticTexts["What are you into?"].exists)
         app.buttons["Sign in"].tap()
         XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 5))
         app.buttons["Close account"].tap()

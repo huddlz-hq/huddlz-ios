@@ -84,20 +84,13 @@ private struct ReportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 SheetHeader(title: subject.reportQuestion, subtitle: subject.reportExplanation) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.body.weight(.semibold))
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Close report")
+                    CloseButton(label: "Close report") { dismiss() }
                     .disabled(store.isReporting)
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("What’s wrong")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .type(.tinyStrong)
+                        .foregroundStyle(HuddlStyle.metadata)
                         .accessibilityAddTraits(.isHeader)
                     ForEach(ReportReason.allCases) { option in
                         reasonButton(option)
@@ -114,19 +107,19 @@ private struct ReportView: View {
                     Text(store.isTooLong(details)
                          ? "Keep the details to \(ModerationStore.detailsLimit.formatted()) characters or fewer."
                          : "Optional. Shared with huddlz staff along with your name.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .type(.tiny)
+                        .foregroundStyle(HuddlStyle.metadata)
                         .padding(.leading, 4)
                 }
                 Button(action: send) {
                     Label(subject.reportTitle, systemImage: "flag")
-                        .font(.headline)
+                        .type(.strong)
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .primaryAction()
                 .disabled(!store.canReport(reason: reason, details: details))
                 if store.isReporting { ProgressView("Sending…") }
-                if let message = store.reportError { Text(message).foregroundStyle(.secondary) }
+                if let message = store.reportError { ProblemText(message) }
             }
             .padding(24)
             .padding(.top, 12)
@@ -146,11 +139,11 @@ private struct ReportView: View {
         return Button { reason = option } label: {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(selected ? HuddlStyle.accent : .secondary)
+                    .foregroundStyle(selected ? HuddlStyle.accent : HuddlStyle.metadata)
                     .font(.title3)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(option.title).font(.headline)
-                    Text(option.detail).font(.subheadline).foregroundStyle(.secondary)
+                    Text(option.title).type(.strong)
+                    Text(option.detail).type(.small).foregroundStyle(HuddlStyle.metadata)
                 }
                 Spacer(minLength: 0)
             }

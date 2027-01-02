@@ -77,7 +77,19 @@ final class GroupDetailStore {
     }
 
     /// Fetches again after a block or unblock, or once someone signs in or out.
-    func reloadHuddlz(token: String? = nil) async {
+    /// Joining or leaving can only add or remove a few, so the list can stay until the answer comes.
+    func reloadHuddlz(token: String? = nil, keepsList: Bool = false) async {
+        if keepsList, group != nil, loadedGroupToken == token, loadedToken == token, hasLoadedHuddlz {
+            let request = UUID()
+            revision = request
+            isLoadingMore = false
+            if let page = try? await client.groupHuddlz(id: id, token: token), !Task.isCancelled, request == revision {
+                huddlz = page.huddlz
+                nextPage = page.next
+                moreError = false
+            }
+            return
+        }
         if group != nil, loadedGroupToken != token {
             clearForViewerChange()
         } else {

@@ -1,32 +1,13 @@
 import SwiftUI
 
-/// Signed-out visitors see what a tab holds and can sign in without leaving it.
-struct SignInPrompt: View {
-    let title: String
-    let symbol: String
-    let description: String
-    let signIn: () -> Void
-
-    var body: some View {
-        ContentUnavailableView {
-            Label(title, systemImage: symbol)
-        } description: {
-            Text(description)
-        } actions: {
-            Button(action: signIn) {
-                Text("Sign in").frame(minWidth: 240)
-            }
-            .primaryAction()
-            .controlSize(.large)
-        }
-    }
-}
-
-/// Wraps a signed-in tab so the sign-in prompt appears only once the saved session has been checked.
+/// Wraps a signed-in tab. Signed-out visitors see what it holds and can sign in without leaving it,
+/// once the saved session has been checked.
 struct SignedInContent<Content: View>: View {
     let title: String
-    let symbol: String
+    let kind: PlazaKind
     let description: String
+    /// Leave the picture out where there is one already.
+    var showsScene = true
     @ViewBuilder let content: () -> Content
     @Environment(AccountStore.self) private var account
     @State private var showsAccount = false
@@ -39,10 +20,9 @@ struct SignedInContent<Content: View>: View {
                 ProgressView("Checking your account…")
                     .frame(maxWidth: .infinity, minHeight: 240)
             } else {
-                SignInPrompt(title: title, symbol: symbol, description: description) {
-                    showsAccount = true
+                PlazaMessage(title: title, message: description, kind: kind, showsScene: showsScene) {
+                    Button { showsAccount = true } label: { Text("Sign in").frame(minWidth: 200) }.primaryAction()
                 }
-                .frame(maxWidth: .infinity, minHeight: 240)
             }
         }
         .sheet(isPresented: $showsAccount) { AccountView() }

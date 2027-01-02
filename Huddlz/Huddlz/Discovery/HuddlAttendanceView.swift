@@ -2,13 +2,17 @@ import SwiftUI
 
 struct HuddlAttendanceView: View {
     let id: String
+    let title: String
     let lifecycleState: String
     let endsAt: Date
+    let status: HuddlAttendanceStore
+    /// Called when an RSVP goes through.
+    let celebrate: () -> Void
     @Environment(AccountStore.self) private var account
     @Environment(\.scenePhase) private var scenePhase
-    @State private var status = HuddlAttendanceStore()
     @State private var retry = UUID()
     @State private var showsAccount = false
+    @State private var confirmsCancel = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -29,9 +33,9 @@ struct HuddlAttendanceView: View {
                     .barPanel()
                 } else if status.loadedUserID == user.id, status.loadFailed {
                     HStack(spacing: 12) {
-                        Text("Couldn’t check your RSVP.").foregroundStyle(.secondary)
+                        Text("Couldn’t check your RSVP.").foregroundStyle(HuddlStyle.metadata)
                         Spacer(minLength: 8)
-                        Button("Try checking RSVP again") { retry = UUID() }.buttonStyle(.bordered)
+                        Button("Try checking RSVP again") { retry = UUID() }.quietAction()
                     }
                     .barPanel()
                 } else {
@@ -42,18 +46,24 @@ struct HuddlAttendanceView: View {
                     .barPanel()
                 }
             } else if !acceptsChanges {
-                Text("RSVPs are closed for this huddl.").foregroundStyle(.secondary).barPanel()
+                Text("RSVPs are closed for this huddl.").type(.smallStrong).foregroundStyle(HuddlStyle.soft).barPanel()
             } else {
-                Button { showsAccount = true } label: {
-                    Text("Sign in to RSVP").frame(maxWidth: .infinity, minHeight: 32)
+                Button {
+                    status.askForSpot()
+                    showsAccount = true
+                } label: {
+                    Text("Sign in to RSVP").frame(maxWidth: .infinity)
                 }
                 .primaryAction()
             }
-            if let actionError = status.actionError, !status.offersWaitlist || actionError != "This huddl is full" {
-                Text(actionError).font(.footnote).foregroundStyle(.secondary)
+            if let actionError = status.actionError, !status.offersWaitlist || !actionError.localizedCaseInsensitiveContains("huddl is full") {
+                ProblemText(actionError).barPanel()
             }
         }
-        .sheet(isPresented: $showsAccount) { AccountView() }
+        .sheet(isPresented: $showsAccount, onDismiss: {
+            // They already said they were in. Signing in was the only thing in the way.
+            Task { if await status.takeSpotAskedFor(huddlID: id, account: account) { celebrate() } }
+        }, content: { AccountView(going: title) })
         .task(id: RequestID(userID: account.user?.id, phase: scenePhase, retry: retry)) {
             if scenePhase == .active {
                 await status.load(huddlID: id, account: account)
@@ -66,15 +76,17 @@ struct HuddlAttendanceView: View {
     private func state(_ attendance: AttendanceState) -> some View {
         HStack(spacing: 12) {
             Image(systemName: attendance.symbol)
-                .font(.title2)
-                .foregroundStyle(attendance == .waitlisted ? HuddlStyle.hybrid : HuddlStyle.accent)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(attendance == .waitlisted ? HuddlStyle.hybrid : attendance == .confirmed ? HuddlStyle.success : HuddlStyle.metadata)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(status.offersWaitlist ? "This huddl is full" : attendance.title).font(.headline)
+                Text(status.offersWaitlist ? "This huddl is full" : attendance.title).type(.strong)
                 if status.isChanging {
-                    ProgressView("Updating RSVP…").font(.footnote).controlSize(.small)
+                    ProgressView("Updating RSVP…").type(.tiny).controlSize(.small)
                 } else if !acceptsChanges {
-                    Text("RSVPs are closed for this huddl.").font(.footnote).foregroundStyle(.secondary)
+                    Text("RSVPs are closed for this huddl.").type(.tiny).foregroundStyle(HuddlStyle.metadata)
+                } else if attendance == .waitlisted {
+                    Text("If a spot opens, it’s yours and we’ll email you.").type(.tiny).foregroundStyle(HuddlStyle.metadata).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -83,26 +95,34 @@ struct HuddlAttendanceView: View {
     @ViewBuilder private func action(for attendance: AttendanceState) -> some View {
         if acceptsChanges {
             if attendance == .none {
-                Button(status.offersWaitlist ? "Join waitlist" : "RSVP") {
-                    change(status.offersWaitlist ? .waitlist : .reserve)
+                Button { change(status.offersWaitlist ? .waitlist : .reserve) } label: {
+                    Text(status.offersWaitlist ? "Join waitlist" : "RSVP").padding(.horizontal, status.offersWaitlist ? 0 : 14)
                 }
                 .primaryAction()
-                .controlSize(.large)
                 .disabled(status.isChanging)
             } else {
-                Button(attendance == .waitlisted ? "Leave waitlist" : "Cancel RSVP") { change(.cancel) }
+                Button(attendance == .waitlisted ? "Leave waitlist" : "Cancel RSVP") { confirmsCancel = true }
                     .buttonStyle(.plain)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(HuddlStyle.metadata)
+                    .type(.smallStrong)
+                    .foregroundStyle(HuddlStyle.soft)
+                    .underline()
                     .frame(minHeight: 44)
                     .disabled(status.isChanging)
+                    // Someone else may take it, so a slip of the thumb shouldn’t cost a spot.
+                    .confirmationDialog(attendance == .waitlisted ? "Leave the waitlist?" : "Give up your spot?", isPresented: $confirmsCancel, titleVisibility: .visible) {
+                        Button(attendance == .waitlisted ? "Give up my place in line" : "Give up my spot", role: .destructive) { change(.cancel) }
+                        Button(attendance == .waitlisted ? "Stay on the waitlist" : "Keep my spot", role: .cancel) {}
+                    }
             }
         }
     }
 
     private func change(_ action: RSVPAction) {
         guard acceptsChanges else { return }
-        Task { await status.change(huddlID: id, action: action, account: account) }
+        Task {
+            await status.change(huddlID: id, action: action, account: account)
+            if action == .reserve, status.attendance == .confirmed { celebrate() }
+        }
     }
 
     private var acceptsChanges: Bool { RSVPWindow.isOpen(lifecycleState: lifecycleState, endsAt: endsAt) }
@@ -117,10 +137,12 @@ struct HuddlAttendanceView: View {
 
 private extension View {
     func barPanel() -> some View {
-        padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(.regularMaterial, in: .rect(cornerRadius: HuddlStyle.cardRadius))
-            .overlay { RoundedRectangle(cornerRadius: HuddlStyle.cardRadius).strokeBorder(.quaternary) }
+        padding(.leading, 18)
+            .padding(.trailing, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
+            .background(HuddlStyle.surface, in: .rect(cornerRadius: 30))
+            .overlay { RoundedRectangle(cornerRadius: 30).strokeBorder(HuddlStyle.lineStrong) }
+            .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
     }
 }

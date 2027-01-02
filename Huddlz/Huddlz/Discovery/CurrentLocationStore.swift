@@ -75,7 +75,7 @@ final class CurrentLocationStore: NSObject, CLLocationManagerDelegate {
             locationUnavailable()
             return
         }
-        place = DiscoveryPlace(name: "Current location", latitude: location.coordinate.latitude,
+        place = DiscoveryPlace(name: DiscoveryPlace.currentLocationName, latitude: location.coordinate.latitude,
                                longitude: location.coordinate.longitude, timeZone: nil)
         cancel()
     }

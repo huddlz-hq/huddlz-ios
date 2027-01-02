@@ -1,91 +1,40 @@
 import SwiftUI
 
+/// Where to look for huddlz.
 struct LocationSearchView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var place: DiscoveryPlace?
-    @State private var store = PlaceSearchStore()
     @State private var currentLocation = CurrentLocationStore()
-    @State private var text = ""
-    @State private var request = SearchRequest()
-
-    private struct SearchRequest: Equatable {
-        var text = ""
-        var id = UUID()
-    }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    SearchField(prompt: "City or postal code", text: $text)
-                        .onSubmit { submit() }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
+        PlacePicker(title: "Where to?", subtitle: "Find huddlz near a city or postal code.", prompt: "City or postal code", closeLabel: "Close",
+                    resting: place?.sign ?? "near you",
+                    emptyAdvice: "Try a city name or postal code.", store: PlaceSearchStore()) { place = $0 } extras: {
+            VStack(alignment: .leading, spacing: 10) {
+                Button { currentLocation.request() } label: {
+                    PlaceRow(title: "Use current location", symbol: "location.fill").surfaceCard()
                 }
-                Section {
+                .buttonStyle(CardButtonStyle())
+                .disabled(currentLocation.isLoading)
+                if currentLocation.isLoading { ProgressView("Finding your location…") }
+                if let message = currentLocation.errorMessage { ProblemText(message) }
+                if place != nil {
                     Button {
-                        currentLocation.request()
+                        place = nil
+                        dismiss()
                     } label: {
-                        Label("Use current location", systemImage: "location.fill")
+                        PlaceRow(title: "Look anywhere", symbol: "globe.americas.fill").surfaceCard()
                     }
-                    .disabled(currentLocation.isLoading)
-                    if currentLocation.isLoading {
-                        ProgressView("Finding your location…")
-                    }
-                    if let message = currentLocation.errorMessage {
-                        Text(message)
-                    }
-                }
-                if let place {
-                    Section("Selected location") {
-                        Text(place.name)
-                    }
-                }
-                if store.isLoading {
-                    ProgressView("Finding places…")
-                } else if let message = store.errorMessage {
-                    Section {
-                        Text(message)
-                        Button("Try again", action: submit)
-                    }
-                } else if store.didSearch && store.places.isEmpty {
-                    ContentUnavailableView("No places found", systemImage: "mappin.slash",
-                                           description: Text("Try a city name or postal code."))
-                } else {
-                    ForEach(store.places, id: \.self) { result in
-                        Button {
-                            place = result
-                            dismiss()
-                        } label: {
-                            Label(result.name, systemImage: "mappin.and.ellipse")
-                                .foregroundStyle(.primary)
-                                .padding(.vertical, 4)
-                        }
-                    }
+                    .buttonStyle(CardButtonStyle())
                 }
             }
-            .scrollContentBackground(.hidden)
-            .scrollDismissesKeyboard(.immediately)
-            .navigationTitle("Search location")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                }
-            }
-            .onChange(of: text) { _, _ in store.clear() }
-            .onChange(of: currentLocation.place) { _, result in
-                if let result {
-                    place = result
-                    dismiss()
-                }
-            }
-            .onDisappear { currentLocation.cancel() }
-            .task(id: request) { await store.search(request.text) }
         }
-        // Matches the account sheets.
-        .presentationBackground(HuddlStyle.background)
+        .onChange(of: currentLocation.place) { _, result in
+            if let result {
+                place = result
+                dismiss()
+            }
+        }
+        .onDisappear { currentLocation.cancel() }
     }
-
-    private func submit() { request = SearchRequest(text: text) }
 }

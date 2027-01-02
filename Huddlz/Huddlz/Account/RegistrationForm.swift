@@ -2,21 +2,24 @@ import SwiftUI
 
 struct RegistrationForm: View {
     @Environment(AccountStore.self) private var account
+    @Binding var displayName: String
     @Binding var email: String
     let onSuccess: () -> Void
     let onSignIn: () -> Void
-    @State private var displayName = ""
-    @State private var passwords = RegistrationPasswords()
+    @State private var password = NewPassword()
+    @State private var showsPassword = false
     @State private var legalAcceptance = false
     @FocusState private var focusedField: Field?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    private enum Field: Hashable { case name, email, password, confirmation }
+    private enum Field: Hashable { case name, email, password, visiblePassword }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 14) {
                 FormField("Display name") {
-                    TextField("Display name", text: $displayName)
+                    TextField("Display name", text: $displayName, prompt: Text("What should people call you?").foregroundStyle(HuddlStyle.metadata))
+                        .accessibilityLabel("Display name")
                         .textContentType(.nickname)
                         .textInputAutocapitalization(.words)
                         .focused($focusedField, equals: .name)
@@ -25,73 +28,65 @@ struct RegistrationForm: View {
                         .formFieldWell()
                 }
                 FormField("Email") {
-                    TextField("Email", text: $email)
+                    TextField("Email", text: $email, prompt: AccountView.emailHint)
+                        .accessibilityLabel("Email")
                         .textContentType(.username)
                         .keyboardType(.emailAddress)
                         .focused($focusedField, equals: .email)
                         .submitLabel(.next)
-                        .onSubmit { focusedField = .password }
+                        .onSubmit { focusedField = showsPassword ? .visiblePassword : .password }
                         .formFieldWell()
                 }
                 FormField("Password") {
-                    SecureField("Password", text: $passwords.password)
-                        .textContentType(.newPassword)
-                        .focused($focusedField, equals: .password)
-                        .submitLabel(.next)
-                        .onSubmit { focusedField = .confirmation }
-                        .formFieldWell()
+                    PasswordField(text: $password.text, isShown: $showsPassword, hint: "At least 8 characters", content: .newPassword, submit: .done,
+                                  focus: $focusedField, hidden: .password, shown: .visiblePassword) { focusedField = nil }
                 }
-                FormField("Confirm password") {
-                    SecureField("Confirm password", text: $passwords.confirmation)
-                        .textContentType(.newPassword)
-                        .focused($focusedField, equals: .confirmation)
-                        .submitLabel(.done)
-                        .onSubmit { focusedField = nil }
-                        .formFieldWell()
-                }
-                if let feedback = passwords.feedback {
-                    Label(feedback, systemImage: "exclamationmark.circle")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                if let feedback = password.feedback {
+                    Text(feedback)
+                        .type(.tiny)
+                        .foregroundStyle(HuddlStyle.metadata)
                 }
             }
             Toggle(isOn: $legalAcceptance) {
                 Text("I agree to the Terms of Service and Code of Conduct and acknowledge the Privacy Policy.")
-                    .font(.footnote)
+                    .type(.tiny)
             }
             .tint(HuddlStyle.accent)
             .accessibilityIdentifier("Accept legal documents")
-            HStack(spacing: 12) {
+            let links = Group {
                 legalLink("Terms of Service", path: "terms")
                 legalLink("Code of Conduct", path: "code-of-conduct")
                 legalLink("Privacy Policy", path: "privacy")
             }
+            if typeSize.isAccessibilitySize { VStack(spacing: 0) { links } } else { HStack(spacing: 12) { links } }
             if let message = account.message {
-                Text(message).foregroundStyle(.secondary)
+                ProblemText(message)
             }
             Button(action: register) {
                 HStack {
                     if account.isBusy { ProgressView() }
                     Text(account.isBusy ? "Creating account…" : "Create account")
                 }
-                .font(.headline)
+                .type(.strong)
                 .frame(maxWidth: .infinity, minHeight: 36)
             }
             .primaryAction()
             .disabled(!canRegister)
             Button(action: onSignIn) {
-                Text("Back to sign in").sheetLink()
+                Text("I already have an account").sheetLink()
             }
         }
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .disabled(account.isBusy)
+        // Fixing what was wrong takes the complaint away.
+        .onChange(of: [displayName, email, password.text]) { account.clearMessage() }
     }
 
     private func legalLink(_ title: String, path: String) -> some View {
         Link(destination: URL(string: "https://huddlz.com/" + path)!) {
             Text(title)
-                .font(.footnote.weight(.semibold))
+                .type(.tinyStrong)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(.rect)
@@ -101,17 +96,17 @@ struct RegistrationForm: View {
     private var canRegister: Bool {
         !account.isBusy && legalAcceptance && !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !passwords.confirmation.isEmpty && passwords.feedback == nil
+            && password.isReady
     }
 
     private func register() {
         guard canRegister else { return }
         focusedField = nil
         Task {
-            await account.register(displayName: displayName, email: email, password: passwords.password,
-                                   confirmation: passwords.confirmation, legalAcceptance: legalAcceptance)
+            await account.register(displayName: displayName, email: email, password: password.text,
+                                   confirmation: password.text, legalAcceptance: legalAcceptance)
             if account.user != nil {
-                passwords = RegistrationPasswords()
+                password = NewPassword()
                 onSuccess()
             }
         }

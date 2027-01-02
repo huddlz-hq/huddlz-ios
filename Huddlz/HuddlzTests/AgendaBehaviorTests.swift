@@ -33,6 +33,24 @@ struct AgendaBehaviorTests {
         #expect(store.days.last?.entries.first?.attendance == .waitlisted)
     }
 
+    @Test("The agenda counts places you have apart from waitlists", arguments: [
+        (["confirmed"], "One huddl coming up."), (["confirmed", "confirmed", "confirmed"], "Three huddlz coming up."),
+        (["confirmed", "waitlisted", "confirmed"], "Two going, one on the waitlist."), (["waitlisted"], "On the waitlist for one huddl.")
+    ])
+    func agendaCountsWaitlistsApart(states: [String], summary: String) async {
+        let tokens = SessionTokenStore(service: "com.huddlz.tests.\(UUID())")
+        defer { Task { try? await tokens.clear() } }
+        let rows = states.enumerated().map { Self.huddl("huddl-\($0.offset)", starts: "2026-09-1\($0.offset)T13:00:00Z", ends: "2026-09-1\($0.offset)T15:00:00Z", zone: "America/New_York", attendance: $0.element) }
+        let account = AccountStore(client: AccountClient { request in
+            guard request.url?.path == "/api/json/huddlz/upcoming" else { return HTTPFixture.response(request, body: Self.session) }
+            return HTTPFixture.response(request, body: HTTPFixture.page(rows))
+        }, tokens: tokens)
+        await account.signIn(email: "neighbor@example.com", password: "sample-password")
+        let store = AgendaStore()
+        await store.load(account: account)
+        #expect(store.summary == summary)
+    }
+
     @Test("Agenda rows name the venue, not the whole street address", arguments: [
         ("Juniper Café, 12 Elm Street, Austin, TX, USA", "Juniper Café"),
         ("Juniper Café", "Juniper Café")
@@ -65,7 +83,7 @@ struct AgendaBehaviorTests {
         await store.load(account: account)
         #expect(store.days.map { $0.entries.map(\.id) } == [["new-york", "new-york-later"], ["paris"], ["los-angeles"]])
         #expect(store.days.count == 3)
-        #expect(store.days.first?.title == store.days.last?.title)
+        #expect(store.days.first?.date == store.days.last?.date)
         #expect(Set(store.days.map(\.id)).count == store.days.count)
     }
 

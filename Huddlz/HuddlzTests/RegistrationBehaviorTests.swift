@@ -44,15 +44,17 @@ struct RegistrationBehaviorTests {
 
     @Test("Registration shows how to fix the password before submitting and clears the hint after correction")
     func correctingPasswordsClearsFeedback() {
-        var entry = RegistrationPasswords()
+        var entry = NewPassword()
         #expect(entry.feedback == nil)
-        entry.password = "short"
-        entry.confirmation = "sample-password"
-        #expect(entry.feedback == "Use at least 8 characters for your password.")
-        entry.password = "another-password"
-        #expect(entry.feedback == "The passwords don’t match.")
-        entry.password = "sample-password"
+        #expect(!entry.isReady)
+        entry.text = "short"
+        #expect(entry.feedback == "3 more characters to go.")
+        entry.text = "shorter"
+        #expect(entry.feedback == "One more character to go.")
+        #expect(!entry.isReady)
+        entry.text = "sample-password"
         #expect(entry.feedback == nil)
+        #expect(entry.isReady)
     }
 
     @Test("A rejected confirmation tells people to match both passwords without showing server diagnostics")
@@ -99,6 +101,19 @@ struct RegistrationBehaviorTests {
                                password: "sample-password", confirmation: "sample-password", legalAcceptance: true)
         #expect(account.user?.displayName == "Our Neighbor")
         #expect(emails == ["neighbor", "neighbor@example.com"])
+    }
+
+    @Test("A problem named only by its field reads as a sentence", arguments: [
+        ("email", "has already been taken", "Email has already been taken."), ("display_name", "is too long", "Display name is too long."),
+        ("email", "Enter a valid email address.", "Enter a valid email address.")
+    ])
+    func fieldProblemsReadAsSentences(field: String, problem: String, message: String) async {
+        let account = AccountStore(client: AccountClient { request in
+            HTTPFixture.response(request, body: #"{"errors":[{"field":"\#(field)","message":"\#(problem)"}]}"#, status: 422)
+        }, tokens: SessionTokenStore(service: "com.huddlz.tests.\(UUID())"))
+        await account.register(displayName: "Our Neighbor", email: "neighbor@example.com",
+                               password: "sample-password", confirmation: "sample-password", legalAcceptance: true)
+        #expect(account.message == message)
     }
 
     @Test("Registration doesn't start until the legal documents are accepted")

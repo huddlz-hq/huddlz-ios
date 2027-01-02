@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HuddlJoiningView: View {
     let id: String
+    let attendance: AttendanceState?
     @Environment(AccountStore.self) private var account
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var phase
@@ -12,25 +13,26 @@ struct HuddlJoiningView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Join online").font(.title3.bold())
+            Text("Join online").type(.section)
             if let link, let user = account.user, loadedUserID == user.id {
                 Button { openURL(link) } label: {
                     Label("Join online", systemImage: "video")
-                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .frame(maxWidth: .infinity)
                 }
                 .primaryAction()
             } else if let user = account.user, loadedUserID == user.id, failed {
-                Text("Couldn’t load joining details.").foregroundStyle(.secondary)
+                Text("Couldn’t load joining details.").foregroundStyle(HuddlStyle.metadata)
                 Button("Try loading joining details again") { retry = UUID() }
-                    .buttonStyle(.bordered)
+                    .quietAction()
             } else if let user = account.user, loadedUserID != user.id {
                 ProgressView("Loading joining details…")
             } else if account.user != nil {
-                Text("Online joining details aren’t available for this account yet.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                Text(attendance == .confirmed ? "The organizer hasn’t shared a joining link yet." : attendance == .waitlisted
+                     ? "You’ll get the joining link if a spot opens up." : "RSVP to get the joining link.")
+                    .type(.small).foregroundStyle(HuddlStyle.metadata)
             } else {
                 Text("Online joining details are shared with confirmed attendees and group organizers.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .type(.small).foregroundStyle(HuddlStyle.metadata)
             }
         }
         .task(id: RequestID(id: id, userID: account.user?.id, phase: phase, retry: retry, attendanceRevision: account.attendanceRevision)) {

@@ -19,37 +19,46 @@ struct HuddlLocationView: View {
                     Marker(item.name ?? location.address, coordinate: item.location.coordinate)
                         .tint(HuddlStyle.accent)
                 }
-                .frame(height: 180)
+                .frame(height: 170)
+                .onTapGesture { openMaps() }
+            } else if location.isResolving {
+                // Keeps the map's place, so nothing below it moves.
+                HuddlStyle.inset.frame(height: 170).accessibilityHidden(true)
             }
-            Button {
-                location.open(place: { $0.openInMaps(launchOptions: nil) }, search: { openURL($0) })
-            } label: {
-                HStack(spacing: 12) {
+            Button(action: openMaps) {
+                HStack(spacing: 14) {
                     Image(systemName: "mappin.and.ellipse")
-                        .font(.title2)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(HuddlStyle.ink)
+                        .frame(width: 54, height: 54)
+                        .background(HuddlStyle.picked, in: .rect(cornerRadius: 14))
                     VStack(alignment: .leading, spacing: 4) {
                         let lines = location.address.split(separator: ",", maxSplits: 1)
                         if lines.count == 2 {
-                            Text(String(lines[0])).font(.headline).foregroundStyle(.primary)
-                            Text(lines[1].trimmingCharacters(in: .whitespaces)).font(.subheadline)
+                            Text(String(lines[0])).type(.strong)
+                            Text(lines[1].trimmingCharacters(in: .whitespaces)).type(.small).foregroundStyle(HuddlStyle.metadata)
                         } else {
-                            Text(location.address).font(.headline)
+                            Text(location.address).type(.strong)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "arrow.up.forward.square")
                 }
-                .padding(16)
+                .padding(14)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(HuddlStyle.accent)
+            .foregroundStyle(HuddlStyle.text)
             .accessibilityLabel(location.address)
             .accessibilityIdentifier("Open location in Maps")
             .accessibilityHint("Opens this location in Apple Maps")
         }
         .surfaceCard()
         .task { await location.resolve() }
+    }
+
+    private func openMaps() {
+        location.open(place: { $0.openInMaps(launchOptions: nil) }, search: { openURL($0) })
     }
 }

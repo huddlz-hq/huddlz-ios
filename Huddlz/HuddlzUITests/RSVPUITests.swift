@@ -17,7 +17,8 @@ final class RSVPUITests: XCTestCase {
         XCTAssertTrue(app.buttons["RSVP"].waitForExistence(timeout: 60))
         app.buttons["RSVP"].tap()
         XCTAssertFalse(app.buttons["RSVP"].isEnabled)
-        XCTAssertTrue(app.staticTexts["You haven’t RSVP’d"].exists)
+        XCTAssertTrue(app.staticTexts["Are you in?"].exists)
+        finishCelebrating(app)
         XCTAssertTrue(app.staticTexts["You’re going"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Join online"].waitForExistence(timeout: 10))
         let screenshot = XCTAttachment(screenshot: app.screenshot())
@@ -25,7 +26,9 @@ final class RSVPUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
         app.buttons["Cancel RSVP"].tap()
-        XCTAssertTrue(app.staticTexts["You haven’t RSVP’d"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Give up my spot"].waitForExistence(timeout: 5))
+        app.buttons["Give up my spot"].tap()
+        XCTAssertTrue(app.staticTexts["Are you in?"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["RSVP"].exists)
         XCTAssertTrue(app.buttons["Join online"].waitForNonExistence(timeout: 10))
         signOut(app)
@@ -37,12 +40,11 @@ final class RSVPUITests: XCTestCase {
         openHuddl(app)
         XCTAssertTrue(app.buttons["Sign in to RSVP"].waitForExistence(timeout: 5))
         app.buttons["Sign in to RSVP"].tap()
+        XCTAssertTrue(app.staticTexts["Join huddlz to go to Coffee with neighbors."].waitForExistence(timeout: 5))
+        app.buttons["I already have an account"].tap()
         app.textFields["Email"].typeAfterFocusing("neighbor@example.com")
         app.secureTextFields["Password"].typeAfterFocusing("sample-password\n")
-        XCTAssertTrue(app.buttons["RSVP"].waitForExistence(timeout: 60))
-        XCTAssertTrue(app.staticTexts["Bring a mug."].exists)
-        XCTAssertFalse(app.staticTexts["You’re going"].exists)
-        app.buttons["RSVP"].tap()
+        finishCelebrating(app)
         XCTAssertTrue(app.staticTexts["You’re going"].waitForExistence(timeout: 10))
         signOut(app)
     }
@@ -60,6 +62,14 @@ final class RSVPUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Leave waitlist"].exists)
     }
 
+    /// The plaza fills the screen when you RSVP, and gives the huddl back when you are done.
+    private func finishCelebrating(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["You’re going"].waitForExistence(timeout: 10))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: 10))
+    }
+
     private func linkResponse(_ value: String?) -> [String: Any] {
         let body: [String: Any] = ["data": ["id": "coffee", "attributes": ["visible_virtual_link": value as Any? ?? NSNull()]]]
         return ["status": 200, "body": String(decoding: try! JSONSerialization.data(withJSONObject: body), as: UTF8.self)]
@@ -71,7 +81,7 @@ final class RSVPUITests: XCTestCase {
 
     private func makeApp(status: String) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-hasSignedIn", "NO"]
         app.launchEnvironment["HUDDLZ_UI_SESSION_ID"] = UUID().uuidString
         setRoutes(app, status: status)
         return app
